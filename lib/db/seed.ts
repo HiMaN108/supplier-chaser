@@ -15,7 +15,7 @@ export function seedIfEmpty(db: DB) {
 export function resetAndSeed(db: DB) {
   const today = todayISO();
   const now = new Date().toISOString();
-  const demoPhone = process.env.DEMO_SUPPLIER_PHONE?.trim();
+  const demoPhone = process.env.DEMO_SUPPLIER_PHONE?.trim().replace(/^\+91x+$/i, "") || undefined;
 
   db.transaction((tx) => {
     tx.delete(schema.messages).run();

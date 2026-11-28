@@ -1,10 +1,14 @@
 import "server-only";
+import { activeProvider } from "./ai/llm";
+import { hasSecrets } from "./env";
 
 // Which external providers are configured. Every feature must degrade
 // gracefully when its key is missing: the app has to start and work in
 // "demo mode" with no .env at all (hackathon hard requirement).
 
 export type ProviderStatus = {
+  llm: "gemini" | "claude" | null;
+  gemini: boolean;
   claude: boolean;
   sarvam: boolean;
   twilioVoice: boolean;
@@ -12,10 +16,12 @@ export type ProviderStatus = {
   publicUrl: boolean;
 };
 
-const has = (...keys: string[]) => keys.every((k) => Boolean(process.env[k]?.trim()));
+const has = hasSecrets;
 
 export function getProviderStatus(): ProviderStatus {
   return {
+    llm: activeProvider(),
+    gemini: has("GEMINI_API_KEY"),
     claude: has("ANTHROPIC_API_KEY"),
     sarvam: has("SARVAM_API_KEY"),
     twilioVoice: has("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"),

@@ -1,0 +1,88 @@
+import "server-only";
+import { z } from "zod";
+import { LANGUAGES, ORDER_STATUSES } from "../db/schema";
+import { todayISO } from "../dates";
+import { activeProvider, LlmUnavailableError, structured } from "./llm";
+import { ruleBasedIntent } from "./rule-intent";
+
+export const INTENTS = [
+  "chase_orders", // call suppliers for a set of orders
+  "recall_supplier", // call one named supplier again
+  "list_risky", // which orders are at risk / late
+  "order_status", // status of one PO or supplier
+  "send_whatsapp", // send WhatsApp to suppliers of matching orders
+  "summary", // overall summary
+  "confirm", // yes / start
+  "cancel", // no / stop
+  "unknown",
+] as const;
+
+export const IntentSchema = z.object({
+  intent: z.enum(INTENTS),
+  dueWithinDays: z
+    .number()
+    .int()
+    .nullable()
+    .describe("Only orders due within this many days from today. 7 for 'this week'. null if not mentioned."),
+  statuses: z
+    .array(z.enum(ORDER_STATUSES))
+    .nullable()
+    .describe("Order statuses to include. 'not confirmed' = pending, unclear, no_answer. null if not mentioned."),
+  supplierName: z.string().nullable().describe("Supplier or contact name as spoken, e.g. 'Sharma'. null if none."),
+  poNumbers: z.array(z.string()).describe("PO numbers mentioned, normalised like 'PO-4521'. Empty if none."),
+  reportBy: z.string().nullable().describe("When the buyer wants the summary, as HH:MM 24h, e.g. '12:00' for 'dopahar tak'. null if not said."),
+  lateThresholdDays: z.number().int().nullable().describe("Flag orders late by more than N days, if mentioned."),
+  replyLanguage: z.enum(LANGUAGES).describe("Language the buyer mainly spoke. Hinglish counts as 'hi'."),
+  confidence: z.number().describe("0-1: how sure you are about the intent and its fields."),
+});
+
+export type Intent = z.infer<typeof IntentSchema>;
+
+const SYSTEM = `You understand short spoken commands from purchase executives at small Indian manufacturers.
+They talk to "Supplier Chaser", an assistant that phones their suppliers about purchase orders (POs).
+Speech is often code-mixed (Hinglish, Tanglish), transcribed by speech-to-text, and may contain errors.
+
+Map the command to one intent:
+- chase_orders: call suppliers about orders ("is hafte due orders ke suppliers ko call karo", "follow up on pending POs").
+- recall_supplier: call one named supplier again ("Sharma ko dobara call karo").
+- list_risky: which orders are late or at risk ("kaunse orders risk mein hain?").
+- order_status: status of a specific PO or supplier ("PO 4521 ka status?").
+- send_whatsapp: message suppliers on WhatsApp ("delay wale orders WhatsApp pe bhej do").
+- summary: overall picture ("aaj ka summary batao").
+- confirm: agreeing to a proposed plan ("haan", "shuru karo", "ok go ahead", "chalo").
+- cancel: stopping ("ruko", "nahi", "cancel", "band karo").
+- unknown: anything else.
+
+Rules:
+- "not confirmed" / "confirm nahi hue" means statuses pending, unclear and no_answer.
+- "this week" / "is hafte" means dueWithinDays 7; "aaj" 0; "kal tak" 1.
+- Normalise PO numbers to "PO-<digits>". Spoken digits like "char paanch do ek" mean 4521.
+- If a field is not mentioned, use null (or [] for poNumbers). Never invent supplier names.
+- Lower confidence when the transcript looks garbled.`;
+
+export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean } = {}): Promise<{
+  intent: Intent;
+  source: "gemini" | "claude" | "rules";
+}> {
+  // Short yes/no answers to a pending plan don't need a model call.
+  const quick = ruleBasedIntent(text);
+  if (opts.awaitingConfirm && (quick.intent === "confirm" || quick.intent === "cancel")) {
+    return { intent: quick, source: "rules" };
+  }
+
+  const provider = activeProvider();
+  if (!provider) return { intent: quick, source: "rules" };
+
+  try {
+    const intent = await structured({
+      schema: IntentSchema,
+      system: SYSTEM,
+      user: `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}\nCommand: "${text}"`,
+    });
+    return { intent, source: provider };
+  } catch (err) {
+    if (err instanceof LlmUnavailableError) console.warn(`[intent] ${err.message}; using rules`);
+    else console.error(`[intent] ${provider} failed, using rules:`, err);
+    return { intent: quick, source: "rules" };
+  }
+}

@@ -24,7 +24,7 @@ To enable live providers, copy `.env.example` to `.env` and fill in the keys you
 
 | Variable | Enables |
 |---|---|
-| `ANTHROPIC_API_KEY` | Claude: understanding commands, extracting answers from calls, summaries |
+| `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` | AI model (Gemini or Claude): understanding commands, extracting answers from calls, summaries |
 | `SARVAM_API_KEY` | Sarvam AI: Indian-language speech-to-text and text-to-speech |
 | `TWILIO_*` + `PUBLIC_BASE_URL` | Real outbound phone calls and WhatsApp confirmations |
 
@@ -43,7 +43,7 @@ The SQLite database is created and seeded automatically in `.data/`. Use `POST /
 
 - **Next.js 16** (App Router, TypeScript): UI plus backend route handlers in one app
 - **SQLite + Drizzle ORM**: auto-migrated and seeded on first boot
-- **Claude** (Anthropic): intent parsing and structured extraction
+- **Gemini or Claude** (switchable by env key): intent parsing and structured extraction, with a rule-based offline fallback
 - **Sarvam AI**: Saarika (speech-to-text) and Bulbul (text-to-speech) for Indian languages
 - **Twilio**: programmable voice (turn-based speech calls) and WhatsApp
 - **Tailwind CSS**, Noto Sans (Latin, Devanagari, Tamil, Gujarati)

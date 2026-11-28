@@ -37,12 +37,12 @@ Timeline: Day 1 = Sat 28 · Day 2 = Sun 29 · Day 3 = Mon 30. See `04-hackathon-
 - **Exit:** live URL + everyone can run locally + keys tested with a 5-line script each
 
 ### Phase 1 — Core loop, simulated (Day 1 morning)
-- [ ] DB schema + seed (suppliers, orders, calls, call_turns, tasks)
+- [x] DB schema + seed (suppliers, orders, calls, call_turns, tasks)
 - [ ] Orders screen + Order detail + Home with summary card (static UI from DB)
-- [ ] Buyer voice input: mic → STT → transcript shown
-- [ ] Intent parser (LLM, structured output): `chase_orders{filter}`, `recall_supplier{name}`, `list_risky`, `send_whatsapp{filter}`, `confirm`, `cancel`
-- [ ] Plan read-back via TTS + Start/Cancel
-- **Exit:** speak command → see plan → confirm
+- [x] Buyer voice input: mic → STT → transcript shown
+- [x] Intent parser (LLM, structured output): `chase_orders{filter}`, `recall_supplier{name}`, `list_risky`, `send_whatsapp{filter}`, `confirm`, `cancel`
+- [x] Plan read-back via TTS + Start/Cancel
+- **Exit:** speak command → see plan → confirm ✅ (done 28 Nov; verified in demo mode, live Sarvam/Claude untested until keys added)
 
 ### Phase 2 — Call engine (Day 1 afternoon → Day 2 morning)
 - [ ] Call orchestrator: queue of calls, status Dialling → Talking → Done, live updates to UI (polling or SSE)
