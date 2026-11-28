@@ -49,7 +49,7 @@ export function CallCard({ call }: { call: BatchCall }) {
         <div className="min-w-0">
           <p className="truncate font-semibold">
             {call.supplier.name}
-            {call.mode === "real" && <span className="ml-1.5 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-bold text-green-700">REAL CALL</span>}
+            {call.mode === "real" && <span className="ml-1.5 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-bold text-green-700">LIVE CALL</span>}
           </p>
           <p className="text-xs text-slate-500">
             {call.poNumbers.join(", ")} · {call.supplier.city} · {LANGUAGE_NAMES[call.supplier.language]}

@@ -34,6 +34,18 @@ const WEEKDAYS: Record<string, number> = {
   guruvar: 4, guruvaar: 4, shukravar: 5, shukravaar: 5, shanivar: 6, shanivaar: 6,
   // English
   sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6,
+  // Devanagari
+  "रविवार": 0, "सोमवार": 1, "मंगलवार": 2, "बुधवार": 3, "गुरुवार": 4, "शुक्रवार": 5, "शनिवार": 6,
+};
+
+// \b only knows ASCII, so Indic words need Unicode-aware boundaries
+// (otherwise "कल" would match inside "निकल").
+const word = (alts: string) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${alts})(?![\\p{L}\\p{M}])`, "u");
+
+const NUMBER_WORDS: Record<string, number> = {
+  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, saat: 7, aath: 8, das: 10,
+  "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "दस": 10,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10,
 };
 
 /**
@@ -45,20 +57,22 @@ const WEEKDAYS: Record<string, number> = {
 export function resolveRelativeDate(text: string, today: string = todayISO()): string | null {
   const t = text.toLowerCase();
 
-  if (/\b(aaj|today|ಇಂದು|இன்று|આજે)\b/.test(t)) return today;
-  if (/\b(parson|parso|day after tomorrow|நாளை மறுநாள்)\b/.test(t)) return addDays(today, 2);
-  if (/\b(kal|tomorrow|naale|நாளை|કાલે)\b/.test(t)) return addDays(today, 1);
+  if (word("aaj|today|आज|ಇಂದು|இன்று|આજે|আজ").test(t)) return today;
+  if (word("parson|parso|parshu|day after tomorrow|परसों|परसो|நாளை மறுநாள்|পরশু").test(t)) return addDays(today, 2);
+  if (word("kal|tomorrow|naale|कल|நாளை|કાલે|কাল").test(t)) return addDays(today, 1);
 
-  const inDays = t.match(/(\d+)\s*(din|days?|दिन|நாள்)/);
+  const inDays = t.match(/(\d+)\s*(din|days?|दिन|நாள்|দিন)/u);
   if (inDays) return addDays(today, Number(inDays[1]));
+  const inWordDays = t.match(new RegExp(`(?<![\\p{L}\\p{M}])(${Object.keys(NUMBER_WORDS).join("|")})\\s*(din|days?|दिन|দিন)`, "u"));
+  if (inWordDays) return addDays(today, NUMBER_WORDS[inWordDays[1]]);
 
-  if (/\b(agle hafte|next week|अगले हफ्ते)\b/.test(t)) return addDays(today, 7);
+  if (word("agle hafte|next week|अगले हफ्ते|अगले हफ़्ते").test(t)) return addDays(today, 7);
 
-  for (const [word, dow] of Object.entries(WEEKDAYS)) {
-    if (t.includes(word)) {
+  for (const [name, dow] of Object.entries(WEEKDAYS)) {
+    if (t.includes(name)) {
       const cur = new Date(`${today}T00:00:00Z`).getUTCDay();
       let delta = (dow - cur + 7) % 7;
-      if (delta === 0 || /\b(agle|next)\b/.test(t)) delta = delta === 0 ? 7 : delta;
+      if (delta === 0 || word("agle|next|अगले").test(t)) delta = delta === 0 ? 7 : delta;
       return addDays(today, delta);
     }
   }

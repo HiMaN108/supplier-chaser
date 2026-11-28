@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["better-sqlite3"],
+  // Lets a phone open the dev server through an HTTPS tunnel (the mic needs HTTPS).
+  allowedDevOrigins: ["*.trycloudflare.com", "*.ngrok-free.app", "*.ngrok.app"],
   turbopack: {
     rules: {
       "*.css": {

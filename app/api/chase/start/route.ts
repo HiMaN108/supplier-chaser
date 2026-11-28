@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db/client";
 import { calls } from "@/lib/db/schema";
 import { canPlaceRealCalls } from "@/lib/providers";
 import { runBatch } from "@/lib/calls/engine";
+import { isPhoneOnline } from "@/lib/calls/live";
 
 const Body = z.object({
   suppliers: z.array(z.object({ supplierId: z.number().int(), orderIds: z.array(z.number().int()).min(1) })).min(1),
@@ -16,24 +17,27 @@ export async function POST(req: Request) {
 
   const db = getDb();
   const batchId = randomUUID();
-  const realAvailable = canPlaceRealCalls();
+  const twilio = canPlaceRealCalls();
+  // A supplier with the /supplier phone page open gets a live call; it rings first.
+  const list = [...parsed.data.suppliers].sort((a, b) => Number(isPhoneOnline(b.supplierId)) - Number(isPhoneOnline(a.supplierId)));
   const ids = db.transaction((tx) =>
-    parsed.data.suppliers.map((s, i) =>
+    list.map((s, i) =>
       tx
         .insert(calls)
         .values({
           batchId,
           supplierId: s.supplierId,
           orderIds: s.orderIds,
-          // First supplier gets the real phone call when Twilio is configured.
-          mode: realAvailable && i === 0 ? "real" : "simulated",
+          // Live: the supplier's phone page is open. Otherwise the first supplier gets the Twilio call when configured.
+          mode: isPhoneOnline(s.supplierId) || (twilio && i === 0) ? "real" : "simulated",
           state: "queued",
         })
         .returning({ id: calls.id })
         .get().id,
     ),
   );
+  const realCall = list.some((s, i) => isPhoneOnline(s.supplierId) || (twilio && i === 0));
   // The server is long-running (Docker), so the batch keeps going after we respond.
   void runBatch(batchId);
-  return Response.json({ batchId, callIds: ids, realCall: realAvailable });
+  return Response.json({ batchId, callIds: ids, realCall });
 }

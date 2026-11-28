@@ -7,6 +7,7 @@ import { extractOutcome, statusForOrder } from "../ai/extract";
 import { AGENT, DEFAULT_SCENARIO, SCENARIOS, SUPPLIER_YES, type Line, type ScenarioTruth } from "./scripts";
 import { canPlaceRealCalls } from "../providers";
 import { startRealCall } from "./twilio";
+import { forgetRuleState, isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS, ruleOutcome } from "./live";
 
 const CONCURRENCY = 3;
 // SIM_SPEED=2 makes simulated calls twice as fast (handy for recording the demo).
@@ -54,12 +55,38 @@ export async function runCall(callId: number): Promise<void> {
   const supplier = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
   const callOrders = db.select().from(orders).where(inArray(orders.id, call.orderIds)).all();
 
-  if (call.mode === "real" && canPlaceRealCalls()) {
-    // The Twilio webhooks drive the conversation and call finishCall() at the end.
-    await startRealCall(call, supplier, callOrders);
+  if (call.mode === "real") {
+    if (canPlaceRealCalls() && !isPhoneOnline(call.supplierId)) {
+      // The Twilio webhooks drive the conversation and call finishCall() at the end.
+      await startRealCall(call, supplier, callOrders);
+    } else {
+      await runLiveCall(call);
+    }
     return;
   }
   await runSimulatedCall(call, supplier, callOrders);
+}
+
+// ---------- Live call (supplier answers on the /supplier phone page) ----------
+
+/** Rings the supplier's phone page, waits for the conversation to end, then extracts the outcome. */
+async function runLiveCall(call: Call) {
+  setState(call.id, "dialling", { startedAt: now(), transcript: [] });
+  const db = getDb();
+  const stateOf = () => db.select({ state: calls.state }).from(calls).where(eq(calls.id, call.id)).get()?.state;
+  const started = Date.now();
+
+  // Real time, not SIM_SPEED: a person is on the other end.
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  while (stateOf() === "dialling" && Date.now() - started < RING_TIMEOUT_MS) await wait(500);
+  if (stateOf() === "dialling") setState(call.id, "no_answer", { endedAt: now() });
+
+  while (stateOf() === "talking" && Date.now() - started < MAX_CALL_MS) await wait(500);
+  if (stateOf() === "talking") setState(call.id, "done", { endedAt: now() });
+
+  forgetRuleState(call.id);
+  const transcript = db.select({ transcript: calls.transcript }).from(calls).where(eq(calls.id, call.id)).get()?.transcript ?? [];
+  await finishCall(call.id, () => ruleOutcome(transcript));
 }
 
 // ---------- Simulated call ----------
