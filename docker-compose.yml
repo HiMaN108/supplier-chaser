@@ -1,0 +1,16 @@
+services:
+  app:
+    build: .
+    image: supplier-chaser
+    ports:
+      - "3000:3000"
+    # .env is optional: the app starts in Demo mode without any keys.
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - app-data:/app/.data
+    restart: unless-stopped
+
+volumes:
+  app-data:

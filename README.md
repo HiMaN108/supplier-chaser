@@ -1,0 +1,59 @@
+# Supplier Chaser
+
+**A voice-first assistant that phones suppliers for small Indian manufacturers, so purchase teams stop spending their mornings asking "Has my order been dispatched?"**
+
+The buyer says one sentence, for example *"Is hafte due hone wale saare unconfirmed orders ke suppliers ko call karo"*. Supplier Chaser then:
+
+1. calls each supplier **in their language** (Hindi, Tamil, Gujarati, Punjabi, Marathi),
+2. asks whether the PO was received, the dispatch date, and any shortage,
+3. turns the free-form reply into a status, a promised date and a delay reason,
+4. sends the supplier a WhatsApp confirmation,
+5. updates the order list and gives the buyer a spoken summary: *"3 dispatched, 2 delayed, 1 unclear."*
+
+> Built for **Build for Bharat** (Scaler × Wispr Flow), theme: *Livelihoods and small business*.
+
+## Quick start
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:3000>. **No API keys are needed.** Without keys the app runs in **Demo mode** with seed data, simulated supplier calls and browser speech.
+
+To enable live providers, copy `.env.example` to `.env` and fill in the keys you have:
+
+| Variable | Enables |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude: understanding commands, extracting answers from calls, summaries |
+| `SARVAM_API_KEY` | Sarvam AI: Indian-language speech-to-text and text-to-speech |
+| `TWILIO_*` + `PUBLIC_BASE_URL` | Real outbound phone calls and WhatsApp confirmations |
+
+Any feature whose key is missing shows **"key not set"** and falls back to its demo behaviour.
+
+### Local development (without Docker)
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+The SQLite database is created and seeded automatically in `.data/`. Use `POST /api/demo/reset` to restore the seed data.
+
+## Tech stack
+
+- **Next.js 16** (App Router, TypeScript): UI plus backend route handlers in one app
+- **SQLite + Drizzle ORM**: auto-migrated and seeded on first boot
+- **Claude** (Anthropic): intent parsing and structured extraction
+- **Sarvam AI**: Saarika (speech-to-text) and Bulbul (text-to-speech) for Indian languages
+- **Twilio**: programmable voice (turn-based speech calls) and WhatsApp
+- **Tailwind CSS**, Noto Sans (Latin, Devanagari, Tamil, Gujarati)
+
+## Project structure
+
+```
+app/            pages and API route handlers
+components/     UI components
+lib/db/         schema, client (auto-migrate), seed data
+lib/            providers, orders, date helpers
+drizzle/        SQL migrations
+```

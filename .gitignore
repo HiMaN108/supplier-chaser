@@ -1,0 +1,30 @@
+# Private planning docs: never pushed
+/plan/
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js / build
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# local database
+/.data/
+
+# env files (only the example is committed)
+.env
+.env.*
+!.env.example
+
+# misc
+.DS_Store
+*.pem
+*.log
+.vercel
+.vscode/
+.idea/

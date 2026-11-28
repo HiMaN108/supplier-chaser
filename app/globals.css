@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-latin), var(--font-deva), var(--font-tamil), var(--font-guj), system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}
