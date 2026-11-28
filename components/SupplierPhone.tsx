@@ -230,12 +230,12 @@ export function SupplierPhone() {
   const mmss = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-slate-950 px-4 py-6 text-white">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-night px-4 py-6 text-white">
       <header className="mb-6 text-center">
-        <p className="text-xs uppercase tracking-widest text-slate-400">Supplier phone</p>
-        <p className="text-lg font-semibold">{supplier ? supplier.name : "…"}</p>
+        <p className="text-xs uppercase tracking-widest text-white/55">Supplier phone</p>
+        <p className="font-display text-xl font-bold">{supplier ? supplier.name : "…"}</p>
         {supplier && (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-white/55">
             {supplier.contactPerson} · {LANGUAGE_NAMES[supplier.language]}
           </p>
         )}
@@ -245,14 +245,14 @@ export function SupplierPhone() {
 
       {screen === "setup" && (
         <section className="flex flex-1 flex-col gap-4">
-          <label className="text-sm text-slate-300" htmlFor="supplier">
+          <label className="text-sm text-white/80" htmlFor="supplier">
             This phone belongs to
           </label>
           <select
             id="supplier"
             value={supplierId}
             onChange={(e) => setSupplierId(Number(e.target.value))}
-            className="rounded-xl bg-slate-800 px-3 py-3 text-base"
+            className="rounded-xl bg-white/10 px-3 py-3 text-base"
           >
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -260,10 +260,10 @@ export function SupplierPhone() {
               </option>
             ))}
           </select>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-white/55">
             When the buyer says &ldquo;chase my suppliers&rdquo;, this phone rings and the AI assistant talks to you. Answer in your own words, like a real call.
           </p>
-          <button onClick={goOnline} className="mt-auto rounded-full bg-green-500 py-4 text-lg font-semibold text-slate-950">
+          <button onClick={goOnline} className="mt-auto rounded-full bg-mint py-4 text-lg font-semibold text-ink">
             Go online
           </button>
         </section>
@@ -272,9 +272,9 @@ export function SupplierPhone() {
       {screen === "idle" && (
         <section className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
           <span className="h-3 w-3 animate-pulse rounded-full bg-green-400" />
-          <p className="text-slate-300">Online, waiting for calls</p>
-          <p className="max-w-xs text-sm text-slate-500">Keep this screen open. On the buyer screen, say &ldquo;chase all orders due this week&rdquo;.</p>
-          <button onClick={() => setScreen("setup")} className="mt-6 text-sm text-slate-400 underline">
+          <p className="text-white/80">Online, waiting for calls</p>
+          <p className="max-w-xs text-sm text-white/40">Keep this screen open. On the buyer screen, say &ldquo;chase all orders due this week&rdquo;.</p>
+          <button onClick={() => setScreen("setup")} className="mt-6 text-sm text-white/55 underline">
             Change supplier
           </button>
         </section>
@@ -283,9 +283,9 @@ export function SupplierPhone() {
       {screen === "ringing" && ringing && (
         <section className="flex flex-1 flex-col items-center justify-between py-8 text-center">
           <div>
-            <p className="animate-pulse text-sm text-slate-400">Incoming call…</p>
+            <p className="animate-pulse text-sm text-white/55">Incoming call…</p>
             <p className="mt-3 text-3xl font-semibold">{ringing.from}</p>
-            <p className="mt-1 text-slate-400">About {ringing.poNumbers.join(", ")}</p>
+            <p className="mt-1 text-white/55">About {ringing.poNumbers.join(", ")}</p>
           </div>
           <div className="flex w-full justify-around">
             <button onClick={decline} aria-label="Decline" className="flex h-20 w-20 items-center justify-center rounded-full bg-red-500 text-3xl">
@@ -301,17 +301,17 @@ export function SupplierPhone() {
       {(screen === "call" || screen === "ended") && (
         <section className="flex flex-1 flex-col">
           <div className="mb-3 text-center">
-            <p className="text-sm text-slate-400">{screen === "call" ? `${ringing?.from ?? "Buyer"} · ${mmss}` : `Call ended · ${mmss}`}</p>
-            <p className={`mt-1 text-sm ${voice.phase === "listening" ? "text-green-400" : "text-slate-300"}`}>
+            <p className="text-sm text-white/55">{screen === "call" ? `${ringing?.from ?? "Buyer"} · ${mmss}` : `Call ended · ${mmss}`}</p>
+            <p className={`mt-1 text-sm ${voice.phase === "listening" ? "text-green-400" : "text-white/80"}`}>
               {voice.phase === "listening" && <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-green-400" />}
               {status}
             </p>
-            {voice.interim && voice.phase === "listening" && <p className="mt-1 text-sm italic text-slate-400">{voice.interim}</p>}
+            {voice.interim && voice.phase === "listening" && <p className="mt-1 text-sm italic text-white/55">{voice.interim}</p>}
           </div>
 
           <ul className="flex-1 space-y-2 overflow-y-auto">
             {bubbles.map((b, i) => (
-              <li key={i} className={`max-w-[85%] rounded-2xl px-3 py-2 text-[15px] ${b.speaker === "agent" ? "bg-slate-800" : "ml-auto bg-green-600"}`}>
+              <li key={i} className={`max-w-[85%] rounded-2xl px-3 py-2 text-[15px] ${b.speaker === "agent" ? "bg-white/10" : "ml-auto bg-mint text-ink"}`}>
                 {b.text}
               </li>
             ))}
@@ -320,7 +320,7 @@ export function SupplierPhone() {
           {screen === "call" ? (
             <div className="mt-4 flex items-center justify-center gap-6">
               {voice.phase === "listening" && (
-                <button onClick={stopListening} className="rounded-full bg-slate-700 px-4 py-3 text-sm">
+                <button onClick={stopListening} className="rounded-full bg-white/15 px-4 py-3 text-sm">
                   Done speaking
                 </button>
               )}
@@ -329,7 +329,7 @@ export function SupplierPhone() {
               </button>
             </div>
           ) : (
-            <button onClick={() => setScreen("idle")} className="mt-4 rounded-full bg-slate-800 py-3">
+            <button onClick={() => setScreen("idle")} className="mt-4 rounded-full bg-white/10 py-3">
               Back to waiting
             </button>
           )}

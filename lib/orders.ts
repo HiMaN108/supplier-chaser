@@ -2,7 +2,10 @@ import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { orders, suppliers, type Order, type OrderStatus, type Supplier } from "./db/schema";
-import { diffDays, todayISO } from "./dates";
+import { todayISO } from "./dates";
+import { isAtRisk, isDueSoonUnconfirmed, OPEN_STATUSES } from "./order-filters";
+
+export { isAtRisk };
 
 export type OrderWithSupplier = Order & { supplier: Supplier };
 
@@ -25,15 +28,6 @@ export type Summary = {
   atRisk: number;
 };
 
-const OPEN: OrderStatus[] = ["pending", "confirmed", "delayed", "unclear", "no_answer"];
-
-/** Delayed or unclear, or past due without dispatch. */
-export function isAtRisk(o: Order, today = todayISO()): boolean {
-  if (o.status === "dispatched") return false;
-  if (o.status === "delayed" || o.status === "unclear" || o.status === "no_answer") return true;
-  return diffDays(o.dueDate, today) < 0;
-}
-
 export function getSummary(list: Order[] = listOrders()): Summary {
   const today = todayISO();
   const byStatus = {
@@ -43,12 +37,9 @@ export function getSummary(list: Order[] = listOrders()): Summary {
 
   return {
     total: list.length,
-    open: list.filter((o) => OPEN.includes(o.status)).length,
+    open: list.filter((o) => OPEN_STATUSES.includes(o.status)).length,
     byStatus,
-    dueThisWeekUnconfirmed: list.filter((o) => {
-      const d = diffDays(o.dueDate, today);
-      return d <= 7 && (o.status === "pending" || o.status === "unclear" || o.status === "no_answer");
-    }).length,
+    dueThisWeekUnconfirmed: list.filter((o) => isDueSoonUnconfirmed(o, today)).length,
     atRisk: list.filter((o) => isAtRisk(o, today)).length,
   };
 }

@@ -20,6 +20,13 @@ docker compose up --build
 
 Open <http://localhost:3000>. **No API keys are needed.** Without keys the app runs in **Demo mode** with seed data, simulated supplier calls and browser speech.
 
+| Page | What it is |
+|---|---|
+| `/` | Landing page: the problem, how it works, a real call |
+| `/dashboard` | The app: voice assistant, orders, live supplier calls |
+| `/supplier` | Turns a phone into a supplier's line for a live AI call (needs HTTPS, e.g. `cloudflared tunnel --url http://localhost:3000`) |
+| `/vision` | Why we built it, who it helps, targets and roadmap |
+
 To enable live providers, copy `.env.example` to `.env` and fill in the keys you have:
 
 | Variable | Enables |

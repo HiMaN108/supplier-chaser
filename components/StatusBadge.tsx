@@ -14,7 +14,7 @@ const STYLES: Record<OrderStatus, { label: string; className: string }> = {
 export function StatusBadge({ status }: { status: OrderStatus }) {
   const s = STYLES[status];
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${s.className}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${s.className}`}>
       {s.label}
     </span>
   );

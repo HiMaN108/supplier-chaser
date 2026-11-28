@@ -51,18 +51,18 @@ export function CallBoard({
   const finished = calls.filter((c) => FINISHED.has(c.state)).length;
 
   return (
-    <section className="px-4 pt-4">
+    <section className="px-4 pt-4 lg:mb-8 lg:px-0 lg:pt-0">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Supplier calls</h2>
-        <span className="text-sm text-slate-500">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">Supplier calls</h2>
+        <span className="text-sm text-mute">
           {finished}/{calls.length} done
         </span>
       </div>
-      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
-        <div className="h-full bg-orange-500 transition-all" style={{ width: `${calls.length ? (finished / calls.length) * 100 : 0}%` }} />
+      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-line">
+        <div className="h-full bg-cobalt transition-all" style={{ width: `${calls.length ? (finished / calls.length) * 100 : 0}%` }} />
       </div>
-      {summary && <p className="mb-3 rounded-xl bg-slate-900 px-3 py-2.5 text-sm text-white">{summary}</p>}
-      <ul className="space-y-2">
+      {summary && <p className="mb-3 rounded-xl bg-night px-3 py-2.5 text-sm text-white">{summary}</p>}
+      <ul className="grid gap-2 md:grid-cols-2 lg:gap-3">
         {calls.map((c) => (
           <CallCard key={c.id} call={c} />
         ))}

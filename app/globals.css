@@ -1,9 +1,63 @@
 @import "tailwindcss";
 
+/* Palette and type inspired by the Build for Bharat hackathon pages, with a
+   louder Gen-Z layer on top (stickers, chunky outlines, marquee). */
+@theme {
+  --color-cream: #ffffeb;
+  --color-cream-2: #f6f6e0;
+  --color-line: #e4e4d0;
+  --color-ink: #1a1a1a;
+  --color-ink-2: #4a4a43;
+  --color-mute: #8c8c80;
+  --color-night: #0d1613;
+  --color-forest: #034f46;
+  --color-lav: #f0d7ff;
+  --color-lav-2: #c9a6f2;
+  --color-peach: #ffa946;
+  --color-pink: #ffbcf2;
+  --color-mint: #34d399;
+  --color-lime: #d9f99d;
+  --color-cobalt: #0041ca;
+  --color-cobalt-2: #0033a3;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-marquee: marquee 38s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-wave: wave 1.2s ease-in-out infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+    50% { transform: translateY(-10px) rotate(var(--r, 0deg)); }
+  }
+  @keyframes wave {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+  }
+}
+
 @theme inline {
-  --font-sans: var(--font-latin), var(--font-deva), var(--font-tamil), var(--font-guj), var(--font-beng), var(--font-guru), system-ui, sans-serif;
+  /* Latin first, then Noto for every Indian script we speak. */
+  --font-sans: var(--font-jakarta), var(--font-deva), var(--font-tamil), var(--font-guj), var(--font-beng), var(--font-guru), system-ui, sans-serif;
+  --font-display: var(--font-dmsans), var(--font-deva), var(--font-tamil), var(--font-guj), var(--font-beng), var(--font-guru), system-ui, sans-serif;
+  --font-serif: var(--font-dmserif), Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

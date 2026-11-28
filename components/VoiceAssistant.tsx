@@ -211,13 +211,15 @@ export function VoiceAssistant({
   const lastAssistant = [...turns].reverse().find((t) => t.role === "assistant");
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20">
-      <div className="mx-auto max-w-md space-y-2 px-3 pb-2">
+    // Phones: fixed dock at the bottom (thumb reach), cards stacked above it.
+    // Desktop: a side panel, mic on top and the cards below.
+    <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col lg:static lg:z-auto lg:flex-col-reverse lg:gap-3">
+      <div className="mx-auto w-full max-w-md space-y-2 px-3 pb-2 lg:max-w-none lg:space-y-3 lg:px-0 lg:pb-0">
         {plan && <PlanCard plan={plan} busy={busy} onStart={startCalls} onCancel={() => cancelPlan()} />}
 
         {pendingChoice && (
-          <div className="rounded-2xl bg-white p-3 shadow-lg ring-1 ring-slate-200">
-            <p className="mb-2 text-sm font-medium text-slate-700">Which supplier? · कौन सा?</p>
+          <div className="rounded-2xl bg-white p-3 shadow-lg ring-1 ring-line">
+            <p className="mb-2 text-sm font-medium text-ink-2">Which supplier? · कौन सा?</p>
             <div className="grid gap-2">
               {pendingChoice.options.map((o) => (
                 <button
@@ -227,9 +229,9 @@ export function VoiceAssistant({
                     setPendingChoice(null);
                     void send("", { chosenSupplierId: o.supplierId, intent: c.intent });
                   }}
-                  className="h-12 rounded-xl bg-slate-100 px-3 text-left font-semibold active:scale-[0.98]"
+                  className="h-12 rounded-xl bg-cream-2 px-3 text-left font-semibold active:scale-[0.98]"
                 >
-                  {o.name} <span className="font-normal text-slate-500">· {o.city}</span>
+                  {o.name} <span className="font-normal text-mute">· {o.city}</span>
                 </button>
               ))}
             </div>
@@ -246,35 +248,36 @@ export function VoiceAssistant({
             }}
           >
             <p className="mb-2 text-sm text-amber-800">I may have misheard. Fix it and confirm:</p>
-            <input value={editGuess} onChange={(e) => setEditGuess(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" autoFocus />
+            <input value={editGuess} onChange={(e) => setEditGuess(e.target.value)} className="w-full rounded-lg border border-line px-3 py-2" autoFocus />
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => { setEditGuess(null); failures.current = 0; }} className="h-10 flex-1 rounded-lg bg-slate-100">Discard</button>
-              <button className="h-10 flex-1 rounded-lg bg-slate-900 font-semibold text-white">Confirm</button>
+              <button type="button" onClick={() => { setEditGuess(null); failures.current = 0; }} className="h-10 flex-1 rounded-lg bg-cream-2">Discard</button>
+              <button className="h-10 flex-1 rounded-lg bg-night font-semibold text-white">Confirm</button>
             </div>
           </form>
         )}
       </div>
 
-      <div className="border-t border-slate-200 bg-white/95 pb-5 pt-3 backdrop-blur">
-        <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-4">
+      <div className="border-t border-line bg-white/95 pb-5 pt-3 backdrop-blur lg:rounded-3xl lg:border-2 lg:border-ink lg:bg-white lg:pb-6 lg:pt-5 lg:shadow-[6px_6px_0_#1a1a1a]">
+        <p className="mb-3 hidden px-5 font-display text-lg font-bold lg:block">Voice assistant <span className="font-serif font-normal italic text-mute">· bolo, sun rahi hoon</span></p>
+        <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-4 lg:max-w-none lg:gap-3 lg:px-5">
           {(voice.interim || lastUser || lastAssistant) && (
             <div className="w-full space-y-1 text-sm">
               {(voice.phase === "listening" && voice.interim) ? (
-                <p className="text-right text-slate-500">“{voice.interim}”</p>
+                <p className="text-right text-mute">“{voice.interim}”</p>
               ) : lastUser ? (
-                <p className="text-right text-slate-500">“{lastUser.text}”</p>
+                <p className="text-right text-mute">“{lastUser.text}”</p>
               ) : null}
-              {lastAssistant && <p className="rounded-xl bg-orange-50 px-3 py-2 text-slate-800">{lastAssistant.text}</p>}
+              {lastAssistant && <p className="rounded-xl bg-lav/50 px-3 py-2 text-ink">{lastAssistant.text}</p>}
             </div>
           )}
           {error && <p className="w-full rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-700">{error}</p>}
 
-          <div className="flex gap-1.5 overflow-x-auto">
+          <div className="flex max-w-full gap-1.5 overflow-x-auto lg:flex-wrap lg:justify-center">
             {LANGUAGE_CHIPS.map((l) => (
               <button
                 key={l.id}
                 onClick={() => setChoice(l.id)}
-                className={`whitespace-nowrap rounded-full px-3 py-1 text-sm ${choice === l.id ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-sm ${choice === l.id ? "bg-night text-white" : "bg-cream-2 text-ink-2"}`}
               >
                 {l.label}
               </button>
@@ -285,7 +288,7 @@ export function VoiceAssistant({
             <button
               onClick={() => setTyping((v) => !v)}
               aria-label="Type instead"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-600"
+              className="flex h-11 w-11 lg:invisible items-center justify-center rounded-full bg-cream-2 text-ink-2"
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden><path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-9 3h2v2h-2V8Zm0 3h2v2h-2v-2ZM8 8h2v2H8V8Zm0 3h2v2H8v-2Zm-1 2H5v-2h2v2Zm0-3H5V8h2v2Zm9 7H8v-2h8v2Zm0-4h-2v-2h2v2Zm0-3h-2V8h2v2Zm3 3h-2v-2h2v2Zm0-3h-2V8h2v2Z" /></svg>
             </button>
@@ -294,7 +297,7 @@ export function VoiceAssistant({
               disabled={busy}
               aria-label={voice.phase === "listening" ? "Stop listening" : "Speak a command"}
               className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white shadow-lg transition active:scale-95 disabled:opacity-60 ${
-                voice.phase === "listening" ? "bg-red-500" : "bg-orange-500"
+                voice.phase === "listening" ? "bg-red-500" : "bg-cobalt"
               }`}
             >
               {voice.phase === "listening" && <span className="absolute inset-0 animate-ping rounded-full bg-red-400 opacity-40" />}
@@ -302,30 +305,29 @@ export function VoiceAssistant({
                 <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z" />
               </svg>
             </button>
-            <span className="w-11 text-center text-[10px] leading-tight text-slate-400">{sarvam ? "Sarvam" : "Browser voice"}</span>
+            <span className="w-11 text-center text-[10px] leading-tight text-mute lg:invisible">{sarvam ? "Sarvam" : "Browser voice"}</span>
           </div>
-          <p className="text-sm text-slate-500">{status}</p>
+          <p className="text-sm text-mute">{status}</p>
 
-          {typing && (
-            <form
-              className="flex w-full gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!typed.trim()) return;
-                const t = typed;
-                setTyped("");
-                void send(t);
-              }}
-            >
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder="Is hafte due unconfirmed orders ke suppliers ko call karo"
-                className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
-              />
-              <button className="rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">Send</button>
-            </form>
-          )}
+          {/* Desktop always shows the text box; phones toggle it with the keyboard button. */}
+          <form
+            className={`${typing ? "flex" : "hidden lg:flex"} w-full gap-2`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!typed.trim()) return;
+              const t = typed;
+              setTyped("");
+              void send(t);
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder="Is hafte due unconfirmed orders ke suppliers ko call karo"
+              className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2 text-sm"
+            />
+            <button className="rounded-xl bg-night px-4 text-sm font-semibold text-white">Send</button>
+          </form>
         </div>
       </div>
     </div>
