@@ -2,10 +2,10 @@ node_modules
 .next
 .data
 .git
-plan
 .env
 .env.*
 !.env.example
 *.log
 Dockerfile
 docker-compose.yml
+plan
