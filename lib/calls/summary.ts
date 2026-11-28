@@ -1,0 +1,78 @@
+import "server-only";
+import { eq, inArray } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { calls, orders, suppliers, type Language, type OrderStatus } from "../db/schema";
+import { diffDays, formatDate } from "../dates";
+
+export type BatchCall = {
+  id: number;
+  state: string;
+  mode: "real" | "simulated";
+  supplier: { id: number; name: string; city: string; language: Language; reliabilityScore: number };
+  poNumbers: string[];
+  transcript: { speaker: "agent" | "supplier"; text: string; textEn?: string; at: string }[];
+  extracted: { status: OrderStatus; promisedDate: string | null; quantityReady: number | null; reason: string | null; confidence: number; quote: string | null; needsHuman: boolean } | null;
+  startedAt: string | null;
+  endedAt: string | null;
+};
+
+export function getBatchCalls(batchId: string): BatchCall[] {
+  const db = getDb();
+  const rows = db.select().from(calls).innerJoin(suppliers, eq(calls.supplierId, suppliers.id)).where(eq(calls.batchId, batchId)).all();
+  const orderIds = rows.flatMap((r) => r.calls.orderIds);
+  const pos = new Map(
+    orderIds.length ? db.select({ id: orders.id, po: orders.poNumber }).from(orders).where(inArray(orders.id, orderIds)).all().map((o) => [o.id, o.po]) : [],
+  );
+  return rows
+    .map(({ calls: c, suppliers: s }) => ({
+      id: c.id,
+      state: c.state,
+      mode: c.mode,
+      supplier: { id: s.id, name: s.name, city: s.city, language: s.language, reliabilityScore: s.reliabilityScore },
+      poNumbers: c.orderIds.map((id) => pos.get(id) ?? `#${id}`),
+      transcript: c.transcript,
+      extracted: c.extracted ?? null,
+      startedAt: c.startedAt,
+      endedAt: c.endedAt,
+    }))
+    .sort((a, b) => a.id - b.id);
+}
+
+const FINISHED = new Set(["done", "no_answer", "failed"]);
+
+/** Spoken summary for a finished (or running) batch, in the buyer's language. */
+export function batchSummary(batchId: string, language: Language) {
+  const list = getBatchCalls(batchId);
+  const finished = list.filter((c) => FINISHED.has(c.state) && (c.extracted || c.state === "failed"));
+  const done = list.length > 0 && finished.length === list.length;
+
+  // Count by order, using the orders' current status.
+  const db = getDb();
+  const ids = db.select({ orderIds: calls.orderIds }).from(calls).where(eq(calls.batchId, batchId)).all().flatMap((c) => c.orderIds);
+  const batchOrders = ids.length
+    ? db.select().from(orders).innerJoin(suppliers, eq(orders.supplierId, suppliers.id)).where(inArray(orders.id, ids)).all()
+    : [];
+  const counts = { dispatched: 0, confirmed: 0, delayed: 0, unclear: 0, no_answer: 0, pending: 0 } as Record<OrderStatus, number>;
+  for (const r of batchOrders) counts[r.orders.status]++;
+
+  // The worst delay gets called out by name.
+  const worst = batchOrders
+    .filter((r) => r.orders.status === "delayed" && r.orders.promisedDate)
+    .map((r) => ({ r, late: diffDays(r.orders.promisedDate!, r.orders.dueDate) }))
+    .sort((a, b) => b.late - a.late)[0];
+  const humans = list.filter((c) => c.extracted?.needsHuman).map((c) => c.supplier.name);
+
+  const hi = language === "hi" || language === "mr";
+  const parts: string[] = [];
+  if (hi) {
+    parts.push(`${counts.dispatched} डिस्पैच, ${counts.confirmed} कन्फ़र्म, ${counts.delayed} लेट, ${counts.unclear} अस्पष्ट, ${counts.no_answer} ने फ़ोन नहीं उठाया।`);
+    if (worst) parts.push(`${worst.r.suppliers.name} का ${worst.r.orders.poNumber} ${worst.late} दिन लेट है, अब ${formatDate(worst.r.orders.promisedDate)} को आएगा${worst.r.orders.delayReason ? ` — कारण: ${worst.r.orders.delayReason}` : ""}।`);
+    if (humans.length) parts.push(`${humans.join(", ")} आपसे सीधे बात करना चाहते हैं।`);
+  } else {
+    parts.push(`${counts.dispatched} dispatched, ${counts.confirmed} confirmed, ${counts.delayed} delayed, ${counts.unclear} unclear, ${counts.no_answer} didn't answer.`);
+    if (worst) parts.push(`${worst.r.suppliers.name}'s ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
+    if (humans.length) parts.push(`${humans.join(", ")} want${humans.length === 1 ? "s" : ""} to speak to you directly.`);
+  }
+
+  return { done, total: list.length, finished: finished.length, counts, say: parts.join(" ") };
+}

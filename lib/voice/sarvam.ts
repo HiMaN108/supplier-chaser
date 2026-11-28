@@ -69,11 +69,13 @@ export async function transcribe(audio: Blob, language: Language | "auto"): Prom
   };
 }
 
-// Female voice for the buyer's assistant; Sarvam speakers are lowercase.
-const SPEAKER = "priya";
+// Sarvam speakers are lowercase. The assistant uses a female voice; replayed
+// simulated suppliers get a male voice so the two sides are easy to tell apart.
+const SPEAKERS = { agent: "priya", supplier: "rahul" } as const;
+export type Voice = keyof typeof SPEAKERS;
 
 /** Text-to-speech with Bulbul. Returns base64 MP3. */
-export async function synthesize(text: string, language: Language): Promise<string> {
+export async function synthesize(text: string, language: Language, voice: Voice = "agent"): Promise<string> {
   const res = await fetch(`${BASE}/text-to-speech`, {
     method: "POST",
     headers: { "api-subscription-key": key(), "Content-Type": "application/json" },
@@ -81,7 +83,7 @@ export async function synthesize(text: string, language: Language): Promise<stri
       text: text.slice(0, 2500),
       language_code: BCP47[language],
       model: "bulbul:v3",
-      speaker: SPEAKER,
+      speaker: SPEAKERS[voice],
       pace: 1.05,
       speech_sample_rate: 22050,
       output_audio_codec: "mp3",

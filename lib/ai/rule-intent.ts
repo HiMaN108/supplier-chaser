@@ -22,13 +22,15 @@ const NOON = /\b(dopahar|noon|12 baje|bara baje)\b|दोपहर/;
 const DEVANAGARI = /[ऀ-ॿ]/;
 const TAMIL = /[஀-௿]/;
 const GUJARATI = /[઀-૿]/;
-const GURMUKHI = /[਀-੿]/;
+const GURMUKHI = /[\u0A00-\u0A7F]/;
+const BENGALI = /[\u0980-\u09FF]/;
 const HINGLISH = /\b(haan|haa|ruko|nahi|nahin|chalo|shuru|theek|thik|karo|kar|ko|ka|ki|ke|hai|hain|nahi|batao|wale|waale|kya|kaunse|hafte|dopahar|tak|mein|bhej|dobara)\b/;
 
 function detectLanguage(t: string): Intent["replyLanguage"] {
   if (TAMIL.test(t)) return "ta";
   if (GUJARATI.test(t)) return "gu";
   if (GURMUKHI.test(t)) return "pa";
+  if (BENGALI.test(t)) return "bn";
   if (DEVANAGARI.test(t) || HINGLISH.test(t)) return "hi";
   return "en";
 }

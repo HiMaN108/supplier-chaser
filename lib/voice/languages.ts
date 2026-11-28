@@ -8,6 +8,7 @@ export const LANGUAGE_CHIPS = [
   { id: "ta", label: "தமிழ்" },
   { id: "gu", label: "ગુજરાતી" },
   { id: "pa", label: "ਪੰਜਾਬੀ" },
+  { id: "bn", label: "বাংলা" },
   { id: "en", label: "English" },
 ] as const;
 
@@ -20,6 +21,7 @@ export const BCP47: Record<Language, string> = {
   gu: "gu-IN",
   pa: "pa-IN",
   mr: "mr-IN",
+  bn: "bn-IN",
   en: "en-IN",
 };
 
@@ -29,6 +31,7 @@ export const LANGUAGE_NAMES: Record<Language, string> = {
   gu: "Gujarati",
   pa: "Punjabi",
   mr: "Marathi",
+  bn: "Bengali",
   en: "English",
 };
 

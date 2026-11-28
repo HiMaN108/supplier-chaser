@@ -1,4 +1,4 @@
-import { count } from "drizzle-orm";
+import { count, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import { seedOrders, seedSuppliers } from "./seed-data";
@@ -23,6 +23,8 @@ export function resetAndSeed(db: DB) {
     tx.delete(schema.calls).run();
     tx.delete(schema.orders).run();
     tx.delete(schema.suppliers).run();
+    // Restart ids at 1 so demo links (/orders/1) stay stable across resets.
+    tx.run(sql`DELETE FROM sqlite_sequence`);
 
     const supplierIds = seedSuppliers.map((s, i) => {
       const phone = i === 0 && demoPhone ? demoPhone : s.phone;

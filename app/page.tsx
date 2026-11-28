@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CallBoard } from "@/components/CallBoard";
 import { OrderList } from "@/components/OrderList";
 import { VoiceAssistant } from "@/components/VoiceAssistant";
 import type { OrderWithSupplier, Summary } from "@/lib/orders";
 import type { ProviderStatus } from "@/lib/providers";
+import type { Language } from "@/lib/db/schema";
 
 export default function Home() {
   const [orders, setOrders] = useState<OrderWithSupplier[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [providers, setProviders] = useState<ProviderStatus | null>(null);
   const [highlight, setHighlight] = useState<Set<number>>(new Set());
-  const [batchId, setBatchId] = useState<string | null>(null);
+  const [batch, setBatch] = useState<{ id: string; language: Language } | null>(null);
+  const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -37,6 +40,8 @@ export default function Home() {
   }, []);
 
   const onHighlight = useCallback((ids: number[]) => setHighlight(new Set(ids)), []);
+  const onCallsQueued = useCallback((id: string, language: Language) => setBatch({ id, language }), []);
+  const onBatchDone = useCallback((text: string) => setAnnouncement({ id: `${Date.now()}`, text }), []);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col pb-72">
@@ -59,18 +64,14 @@ export default function Home() {
         )}
       </header>
 
-      {batchId && (
-        <div className="mx-4 mt-3 rounded-xl bg-blue-50 px-3 py-2 text-sm text-blue-800 ring-1 ring-blue-200">
-          Calls queued. Live call cards arrive in the next build (Phase 2).
-        </div>
-      )}
+      {batch && <CallBoard key={batch.id} batchId={batch.id} language={batch.language} onDone={onBatchDone} />}
 
       <section className="px-4 pt-4">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Open purchase orders</h2>
         <OrderList orders={orders} highlight={highlight} />
       </section>
 
-      <VoiceAssistant sarvam={Boolean(providers?.sarvam)} onHighlight={onHighlight} onCallsQueued={setBatchId} />
+      <VoiceAssistant sarvam={Boolean(providers?.sarvam)} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
     </main>
   );
 }

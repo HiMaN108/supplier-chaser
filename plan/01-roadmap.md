@@ -24,7 +24,7 @@ Timeline: Day 1 = Sat 28 · Day 2 = Sun 29 · Day 3 = Mon 30. See `04-hackathon-
 - [ ] WhatsApp confirmation message sent to supplier
 - [ ] Spoken summary + 2 follow-up voice commands work
 - [ ] Simulated-call mode for remaining suppliers (Tamil, Gujarati scripted voices) so a batch of 7 runs in ~60s
-- [ ] Supplier reliability score on supplier page (cheap to build, strong story)
+- [x] Supplier reliability score on supplier page (cheap to build, strong story)
 
 ## Phases
 
@@ -38,27 +38,27 @@ Timeline: Day 1 = Sat 28 · Day 2 = Sun 29 · Day 3 = Mon 30. See `04-hackathon-
 
 ### Phase 1 — Core loop, simulated (Day 1 morning)
 - [x] DB schema + seed (suppliers, orders, calls, call_turns, tasks)
-- [ ] Orders screen + Order detail + Home with summary card (static UI from DB)
+- [x] Orders screen + Order detail + Home with summary card (static UI from DB)
 - [x] Buyer voice input: mic → STT → transcript shown
 - [x] Intent parser (LLM, structured output): `chase_orders{filter}`, `recall_supplier{name}`, `list_risky`, `send_whatsapp{filter}`, `confirm`, `cancel`
 - [x] Plan read-back via TTS + Start/Cancel
 - **Exit:** speak command → see plan → confirm ✅ (done 28 Nov; verified in demo mode, live Sarvam/Claude untested until keys added)
 
 ### Phase 2 — Call engine (Day 1 afternoon → Day 2 morning)
-- [ ] Call orchestrator: queue of calls, status Dialling → Talking → Done, live updates to UI (polling or SSE)
-- [ ] **Simulated call** driver: scripted supplier replies (Hindi/Tamil/Gujarati) played with TTS
+- [x] Call orchestrator: queue of calls, status Dialling → Talking → Done, live updates to UI (polling or SSE)
+- [x] **Simulated call** driver: scripted supplier replies (Hindi/Tamil/Gujarati) played with TTS
 - [ ] **Real call** driver: outbound phone call via voice-agent provider, agent prompt per PO + language
-- [ ] Post-call extraction (LLM → JSON: status, dispatch_date, qty, reason, confidence, quote)
-- [ ] Rules: confidence < 0.7 or vague → Unclear + follow-up; no answer → retry/No answer; "human chahiye" → Call-back task
+- [x] Post-call extraction (LLM → JSON: status, dispatch_date, qty, reason, confidence, quote)
+- [x] Rules: confidence < 0.7 or vague → Unclear + follow-up; no answer → retry/No answer; "human chahiye" → Call-back task
 - **Exit:** real phone rings, conversation in Hindi, order row turns red/green on screen
 
 ### Phase 3 — Close the loop (Day 2 afternoon)
 - [ ] WhatsApp confirmation after each call
-- [ ] Spoken summary + follow-up commands
+- [x] Spoken summary + follow-up commands
 - [ ] Excel/CSV upload of orders
-- [ ] Transcript view: original + English translation
-- [ ] Relative date → calendar date ("parson" → 30 Nov) shown both ways
-- [ ] Supplier reliability score
+- [x] Transcript view: original + English translation
+- [x] Relative date → calendar date ("parson" → 30 Nov) shown both ways
+- [x] Supplier reliability score
 - **Exit:** full demo story runs end-to-end
 
 ### Phase 4 — Polish & demo (Day 3)

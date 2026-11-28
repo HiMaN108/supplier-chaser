@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoice, type HeardResult } from "@/hooks/useVoice";
 import type { AssistantReply, Plan } from "@/lib/assistant";
 import type { Intent } from "@/lib/ai/intent";
@@ -26,10 +26,13 @@ export function VoiceAssistant({
   sarvam,
   onHighlight,
   onCallsQueued,
+  announcement,
 }: {
   sarvam: boolean;
   onHighlight: (ids: number[]) => void;
-  onCallsQueued: (batchId: string) => void;
+  onCallsQueued: (batchId: string, language: Language) => void;
+  /** Text to speak when it changes (e.g. the batch summary). */
+  announcement: { id: string; text: string } | null;
 }) {
   const voice = useVoice({ sarvam });
   const [choice, setChoice] = useState<LanguageChoice>("auto");
@@ -61,6 +64,13 @@ export function VoiceAssistant({
 
   const short = () => (replyLang.current === "en" ? "en" : "hi");
 
+  const lastAnnounced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!announcement || lastAnnounced.current === announcement.id) return;
+    lastAnnounced.current = announcement.id;
+    void say(announcement.text);
+  }, [announcement, say]);
+
   const startCalls = useCallback(async () => {
     const p = planRef.current;
     if (!p) return;
@@ -74,7 +84,7 @@ export function VoiceAssistant({
       if (!res.ok) throw new Error("Could not start calls");
       const { batchId } = (await res.json()) as { batchId: string };
       setPlan(null);
-      onCallsQueued(batchId);
+      onCallsQueued(batchId, replyLang.current);
       await say(STARTING[short()](p.suppliers.length));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start calls");

@@ -21,6 +21,7 @@ export const seedSuppliers: {
   { name: "Shah Polymers", contactPerson: "Nirav Shah", phone: "+919999900008", city: "Ahmedabad", language: "gu", reliabilityScore: 0.79 },
   { name: "Gill Auto Components", contactPerson: "Harpreet Gill", phone: "+919999900009", city: "Ludhiana", language: "pa", reliabilityScore: 0.58 },
   { name: "Balaji Rubber Products", contactPerson: "R. Balaji", phone: "+919999900010", city: "Chennai", language: "ta", reliabilityScore: 0.83 },
+  { name: "Howrah Iron Works", contactPerson: "Subrata Ghosh", phone: "+919999900011", city: "Howrah", language: "bn", reliabilityScore: 0.72 },
 ];
 
 // dueInDays is relative to the day the DB is seeded, so "due this week"
@@ -51,5 +52,6 @@ export const seedOrders: {
   { poNumber: "PO-4547", supplierIndex: 4, item: "Spring Washers M8", quantity: 10000, unit: "pcs", dueInDays: 12, status: "dispatched", promisedInDays: -1 },
   { poNumber: "PO-4549", supplierIndex: 2, item: "Gearbox Covers", quantity: 600, unit: "pcs", dueInDays: 10, status: "confirmed", promisedInDays: 10 },
   { poNumber: "PO-4550", supplierIndex: 3, item: "Printed Cartons", quantity: 5000, unit: "pcs", dueInDays: 5, status: "pending" },
+  { poNumber: "PO-4555", supplierIndex: 10, item: "Grey Iron Flywheels", quantity: 150, unit: "pcs", dueInDays: 4, status: "pending" },
   { poNumber: "PO-4552", supplierIndex: 9, item: "O-Rings Nitrile", quantity: 15000, unit: "pcs", dueInDays: 15, status: "confirmed", promisedInDays: 14 },
 ];

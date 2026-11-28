@@ -20,7 +20,7 @@ export const CALL_STATES = [
 ] as const;
 export type CallState = (typeof CALL_STATES)[number];
 
-export const LANGUAGES = ["hi", "ta", "gu", "pa", "mr", "en"] as const;
+export const LANGUAGES = ["hi", "ta", "gu", "pa", "mr", "bn", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export const suppliers = sqliteTable("suppliers", {

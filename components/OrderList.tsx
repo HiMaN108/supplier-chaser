@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { StatusBadge } from "./StatusBadge";
 import type { OrderWithSupplier } from "@/lib/orders";
 
@@ -10,12 +11,13 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
   return (
     <ul className="space-y-2">
       {orders.map((o) => (
-        <li
-          key={o.id}
-          className={`rounded-xl bg-white p-3 shadow-sm ring-1 transition ${
-            highlight.has(o.id) ? "ring-2 ring-orange-400" : "ring-slate-200"
-          }`}
-        >
+        <li key={o.id}>
+          <Link
+            href={`/orders/${o.id}`}
+            className={`block rounded-xl bg-white p-3 shadow-sm ring-1 transition active:scale-[0.99] ${
+              highlight.has(o.id) ? "ring-2 ring-orange-400" : "ring-slate-200"
+            }`}
+          >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="font-semibold">
@@ -33,6 +35,7 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
             <span>{o.supplier.city}</span>
           </div>
           {o.lastQuote && <p className="mt-1 text-xs italic text-slate-500">“{o.lastQuote}”</p>}
+          </Link>
         </li>
       ))}
     </ul>
