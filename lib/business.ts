@@ -16,7 +16,19 @@ export type CallVariant = "supply" | "tiffin_customer" | "patient";
 
 type Words = { en: string; hi: string };
 
+/** How a delay is counted for this kind of order. */
+export type ImpactConfig = {
+  unit: "inr" | "meals" | "patients";
+  /** Multiply by days short (₹ per day of a stopped line) or not (18 patients affected). */
+  perDay: boolean;
+  /** "stops" (a production line) or "runs out" (stock). */
+  verb: string;
+  /** Supplies run out; customer bookings are just value not yet confirmed. */
+  kind: "stock" | "booking";
+};
+
 export type RoleConfig = {
+  impact: ImpactConfig;
   variant: CallVariant;
   /** Tab label on the dashboard. */
   tab: string;
@@ -90,6 +102,7 @@ export const BUSINESSES: Record<BusinessId, Business> = {
       supplier: {
         variant: "supply",
         tab: "Suppliers",
+        impact: { unit: "inr", perDay: true, verb: "stops", kind: "stock" },
         emoji: "🔩",
         contact: { en: "Supplier", hi: "सप्लायर" },
         contacts: { en: "Suppliers", hi: "सप्लायर" },
@@ -120,6 +133,7 @@ export const BUSINESSES: Record<BusinessId, Business> = {
       supplier: {
         variant: "supply",
         tab: "Vendors",
+        impact: { unit: "meals", perDay: true, verb: "runs out", kind: "stock" },
         emoji: "🥬",
         contact: { en: "Vendor", hi: "वेंडर" },
         contacts: { en: "Vendors", hi: "वेंडर" },
@@ -140,6 +154,7 @@ export const BUSINESSES: Record<BusinessId, Business> = {
       customer: {
         variant: "tiffin_customer",
         tab: "Customers",
+        impact: { unit: "inr", perDay: false, verb: "", kind: "booking" },
         emoji: "🍛",
         contact: { en: "Customer", hi: "ग्राहक" },
         contacts: { en: "Customers", hi: "ग्राहक" },
@@ -183,6 +198,7 @@ Put any change (count, diet, timing) as a short English note in reason. quantity
       supplier: {
         variant: "supply",
         tab: "Medicine stock",
+        impact: { unit: "patients", perDay: false, verb: "runs out", kind: "stock" },
         emoji: "💊",
         contact: { en: "Distributor", hi: "डिस्ट्रीब्यूटर" },
         contacts: { en: "Distributors", hi: "डिस्ट्रीब्यूटर" },
@@ -200,6 +216,7 @@ For insulin, vaccines or anything cold-chain, also ask once that it travels in a
       customer: {
         variant: "patient",
         tab: "Patients",
+        impact: { unit: "inr", perDay: false, verb: "", kind: "booking" },
         emoji: "🩺",
         contact: { en: "Patient", hi: "मरीज़" },
         contacts: { en: "Patients", hi: "मरीज़" },

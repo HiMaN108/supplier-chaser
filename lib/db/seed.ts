@@ -1,4 +1,4 @@
-import { count, eq, sql } from "drizzle-orm";
+import { count, eq, isNotNull, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import { SEED } from "./seed-data";
@@ -8,10 +8,11 @@ type DB = BetterSQLite3Database<typeof schema>;
 
 export function seedIfEmpty(db: DB) {
   const [{ n }] = db.select({ n: count() }).from(schema.suppliers).all();
-  // Databases made before the tiffin/clinic businesses or promise history existed are re-seeded once.
+  // Databases made before the tiffin/clinic businesses, promise history or impact data existed are re-seeded once.
   const [{ m }] = db.select({ m: count() }).from(schema.suppliers).where(eq(schema.suppliers.business, "tiffin")).all();
   const [{ p }] = db.select({ p: count() }).from(schema.promises).all();
-  if (n > 0 && m > 0 && p > 0) return;
+  const [{ q }] = db.select({ q: count() }).from(schema.orders).where(isNotNull(schema.orders.impactPerDay)).all();
+  if (n > 0 && m > 0 && p > 0 && q > 0) return;
   resetAndSeed(db);
 }
 
@@ -47,6 +48,9 @@ export function resetAndSeed(db: DB) {
             promisedDate: o.promisedInDays !== undefined ? addDays(today, o.promisedInDays) : null,
             delayReason: o.delayReason ?? null,
             lastQuote: o.lastQuote ?? null,
+            feeds: o.feeds ?? null,
+            stockDays: o.stockDays ?? null,
+            impactPerDay: o.impactPerDay ?? null,
             updatedAt: now,
           })
           .returning({ id: schema.orders.id })

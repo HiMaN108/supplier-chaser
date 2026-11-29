@@ -8,10 +8,12 @@ import type { BusinessId, ContactRole } from "./business";
 import { brokenCounts } from "./promises";
 import { trustScores } from "./trust";
 import type { Trust } from "./trust-rules";
+import { computeImpact, type Impact } from "./impact";
+import { roleConfig } from "./business";
 
 export { isAtRisk };
 
-export type OrderWithSupplier = Order & { supplier: Supplier; brokenPromises: number; trust: Trust | null };
+export type OrderWithSupplier = Order & { supplier: Supplier; brokenPromises: number; trust: Trust | null; impact: Impact };
 
 export type Scope = { business: BusinessId; role: ContactRole };
 
@@ -27,7 +29,11 @@ export function listOrders(scope?: Scope): OrderWithSupplier[] {
     .all();
   const broken = brokenCounts();
   const trust = trustScores();
-  return rows.map((r) => ({ ...r.orders, supplier: r.suppliers, brokenPromises: broken.get(r.orders.id) ?? 0, trust: trust.get(r.suppliers.id) ?? null }));
+  return rows.map((r) => {
+    const t = trust.get(r.suppliers.id) ?? null;
+    const impact = computeImpact(r.orders, roleConfig(r.suppliers.business, r.suppliers.role).impact, t);
+    return { ...r.orders, supplier: r.suppliers, brokenPromises: broken.get(r.orders.id) ?? 0, trust: t, impact };
+  });
 }
 
 export type Summary = {
@@ -36,9 +42,11 @@ export type Summary = {
   byStatus: Record<OrderStatus, number>;
   dueThisWeekUnconfirmed: number;
   atRisk: number;
+  /** Total at stake across open orders, in the tab's unit. */
+  atStake: number;
 };
 
-export function getSummary(list: (Order & { trust?: Trust | null })[] = listOrders()): Summary {
+export function getSummary(list: (Order & { trust?: Trust | null; impact?: Impact })[] = listOrders()): Summary {
   const today = todayISO();
   const byStatus = {
     pending: 0, confirmed: 0, dispatched: 0, delayed: 0, unclear: 0, no_answer: 0,
@@ -51,5 +59,6 @@ export function getSummary(list: (Order & { trust?: Trust | null })[] = listOrde
     byStatus,
     dueThisWeekUnconfirmed: list.filter((o) => isDueSoonUnconfirmed(o, today)).length,
     atRisk: list.filter((o) => isAtRisk(o, today)).length,
+    atStake: list.reduce((sum, o) => sum + (o.impact?.atStake ?? 0), 0),
   };
 }

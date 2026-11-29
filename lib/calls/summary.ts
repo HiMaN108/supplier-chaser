@@ -5,6 +5,7 @@ import { calls, orders, suppliers, type Language, type OrderStatus } from "../db
 import { diffDays, formatDate } from "../dates";
 import { roleConfig, type BusinessId, type ContactRole } from "../business";
 import { trustScores } from "../trust";
+import { computeImpact, formatStake } from "../impact";
 
 export type BatchCall = {
   id: number;
@@ -83,6 +84,22 @@ export function batchSummary(batchId: string, language: Language) {
         .map((r) => [r.suppliers.id, r.suppliers.name]),
     ).values(),
   ];
+  // What is still at stake after the calls, and the biggest single item.
+  const stakes = role.impact.kind === "stock"
+    ? batchOrders
+        .map((r) => ({ r, i: computeImpact(r.orders, role.impact, trust.get(r.suppliers.id)) }))
+        .filter(({ i }) => i.atStake > 0)
+        .sort((a, b) => b.i.atStake - a.i.atStake)
+    : [];
+  const total = stakes.reduce((s, x) => s + x.i.atStake, 0);
+  if (stakes.length) {
+    const top = stakes[0];
+    parts.push(
+      hi
+        ? `अभी भी ${formatStake(total, role.impact.unit)} दाँव पर है। सबसे बड़ा: ${top.r.orders.poNumber}, ${top.i.headline}।`
+        : `Still at stake: ${formatStake(total, role.impact.unit)}. Biggest: ${top.r.orders.poNumber}, ${top.i.headline}.`,
+    );
+  }
   if (hi) {
     if (shaky.length) parts.push(`${shaky.join(", ")} ने कन्फ़र्म किया है, पर ये अक्सर लेट करते हैं, नज़र रखिए।`);
     if (showWorst) parts.push(`${worst.r.suppliers.name} का ${worst.r.orders.poNumber} ${worst.late} दिन लेट है, अब ${formatDate(worst.r.orders.promisedDate)} को आएगा${worst.r.orders.delayReason ? ` — कारण: ${worst.r.orders.delayReason}` : ""}।`);

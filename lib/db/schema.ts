@@ -52,6 +52,11 @@ export const orders = sqliteTable("orders", {
   promisedDate: text("promised_date"),
   delayReason: text("delay_reason"),
   lastQuote: text("last_quote"),
+  // What a delay costs: what this order feeds, how long current stock lasts,
+  // and what is at stake (₹ / meals / patients, per business) once it runs out.
+  feeds: text("feeds"),
+  stockDays: integer("stock_days"),
+  impactPerDay: integer("impact_per_day"),
   updatedAt: text("updated_at").notNull(),
 });
 

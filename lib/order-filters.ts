@@ -1,6 +1,7 @@
 import type { Order, OrderStatus } from "./db/schema";
 import { diffDays, todayISO } from "./dates";
 import type { Trust } from "./trust-rules";
+import type { Impact } from "./impact";
 
 // Pure order rules, shared by the server summary and the dashboard filters
 // so the numbers on the stat cards always match the filtered list.
@@ -9,16 +10,17 @@ export type OrderFilter = "all" | "open" | "due7" | "at_risk" | OrderStatus;
 
 export const OPEN_STATUSES: OrderStatus[] = ["pending", "confirmed", "delayed", "unclear", "no_answer"];
 
-type Risky = Pick<Order, "status" | "dueDate"> & { trust?: Pick<Trust, "tier"> | null };
+type Risky = Pick<Order, "status" | "dueDate"> & { trust?: Pick<Trust, "tier"> | null; impact?: Pick<Impact, "level"> };
 
 /**
- * Delayed, unclear or unanswered, past due without dispatch, or "confirmed"
- * by a supplier whose promises usually slip.
+ * Delayed, unclear or unanswered, past due without dispatch, "confirmed" by a
+ * supplier whose promises usually slip, or arriving after the stock runs out.
  */
 export function isAtRisk(o: Risky, today = todayISO()): boolean {
   if (o.status === "dispatched") return false;
   if (o.status === "delayed" || o.status === "unclear" || o.status === "no_answer") return true;
   if (o.status === "confirmed" && o.trust?.tier === "risky") return true;
+  if (o.impact?.level === "stops" || o.impact?.level === "stopped") return true;
   return diffDays(o.dueDate, today) < 0;
 }
 

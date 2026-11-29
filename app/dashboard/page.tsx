@@ -9,6 +9,7 @@ import { OrderList } from "@/components/OrderList";
 import { OrderToolbar, FILTER_CHIPS } from "@/components/OrderToolbar";
 import { VoiceAssistant } from "@/components/VoiceAssistant";
 import { matchesFilter, matchesQuery, type OrderFilter } from "@/lib/order-filters";
+import { formatStake } from "@/lib/impact";
 import type { OrderWithSupplier, Summary } from "@/lib/orders";
 import type { ProviderStatus } from "@/lib/providers";
 import type { Language } from "@/lib/db/schema";
@@ -98,7 +99,13 @@ export default function Home() {
     () => Object.fromEntries(FILTER_CHIPS.map((c) => [c.id, searched.filter((o) => matchesFilter(o, c.id)).length])),
     [searched],
   );
-  const shown = useMemo(() => searched.filter((o) => matchesFilter(o, filter)), [searched, filter]);
+  const [sort, setSort] = useState<"impact" | "due">("impact");
+  const shown = useMemo(() => {
+    const list = searched.filter((o) => matchesFilter(o, filter));
+    // Orders arrive sorted by due date; "impact" puts the biggest cost of a delay first.
+    return sort === "impact" ? [...list].sort((a, b) => b.impact.atStake - a.impact.atStake) : list;
+  }, [searched, filter, sort]);
+  const worst = useMemo(() => orders.reduce<(typeof orders)[number] | null>((w, o) => (o.impact.atStake > (w?.impact.atStake ?? 0) ? o : w), null), [orders]);
   const pickStat = (f: OrderFilter) => setFilter((cur) => (cur === f ? "all" : f));
 
   // The assistant's highlights must be visible, so they clear any filter.
@@ -178,15 +185,40 @@ export default function Home() {
                 })}
               </div>
             )}
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">{role.items.many}</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">{role.items.many}</h2>
+                <div className="flex rounded-full border border-line bg-white p-0.5 text-xs font-semibold" role="group" aria-label="Sort">
+                  {(["impact", "due"] as const).map((k) => (
+                    <button key={k} onClick={() => setSort(k)} aria-pressed={sort === k} className={`rounded-full px-2.5 py-1 ${sort === k ? "bg-ink text-cream" : "text-mute hover:text-ink"}`}>
+                      {k === "impact" ? "Biggest impact" : "Due date"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <span className="text-xs text-mute">
                 {shown.length === orders.length ? `${orders.length} ${role.items.many}` : `${shown.length} of ${orders.length} ${role.items.many}`}
               </span>
             </div>
+            {summary && summary.atStake > 0 && worst && (
+              <button
+                onClick={() => setHighlight(new Set([worst.id]))}
+                className="mb-3 flex w-full items-start gap-3 rounded-2xl border-2 border-ink bg-peach px-4 py-3 text-left shadow-[4px_4px_0_#1a1a1a] transition hover:-translate-y-0.5"
+              >
+                <span className="text-2xl" aria-hidden>🔥</span>
+                <span className="min-w-0">
+                  <span className="block font-display text-lg font-bold leading-tight">
+                    {formatStake(summary.atStake, role.impact.unit)} at stake{role.impact.kind === "booking" ? " in unconfirmed bookings" : " if these stay late"}
+                  </span>
+                  <span className="block text-sm text-ink-2">
+                    Biggest: {worst.poNumber} · {worst.supplier.name}: {worst.impact.headline}
+                  </span>
+                </span>
+              </button>
+            )}
             <OrderToolbar query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} counts={counts} labels={role.labels.en} />
             {shown.length > 0 ? (
-              <OrderList key={`${business.id}|${role.variant}|${filter}|${query}`} orders={shown} highlight={highlight} role={role} />
+              <OrderList key={`${business.id}|${role.variant}|${filter}|${query}|${sort}`} orders={shown} highlight={highlight} role={role} />
             ) : (
               <div className="rounded-2xl border-2 border-dashed border-line bg-white px-6 py-12 text-center">
                 <p className="text-3xl" aria-hidden>🔍</p>

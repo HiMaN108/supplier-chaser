@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StatusBadge } from "./StatusBadge";
 import { TrustPill } from "./TrustPill";
+import { ImpactTag } from "./ImpactTag";
 import type { OrderWithSupplier } from "@/lib/orders";
 import type { RoleConfig } from "@/lib/business";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
@@ -63,6 +64,7 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                 </div>
                 <StatusBadge status={o.status} label={role.labels.en[o.status]} />
               </div>
+              <ImpactTag impact={o.impact} className="mt-1.5" />
               {o.trust && (
                 <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-mute">
                   <TrustPill trust={o.trust} /> {o.trust.label}
@@ -86,7 +88,7 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
               <th className="py-3 pl-4 pr-3 font-semibold">{role.refColumn}</th>
               <th className="px-3 py-3 font-semibold">{role.contact.en}</th>
               <th className="px-3 py-3 font-semibold">{role.itemColumn}</th>
-              {showQty && <th className="px-3 py-3 text-right font-semibold">Qty</th>}
+              <th className="px-3 py-3 font-semibold">At stake</th>
               <th className="whitespace-nowrap px-3 py-3 font-semibold">{role.dateColumn}</th>
               <th className="px-3 py-3 font-semibold">Status</th>
             </tr>
@@ -103,7 +105,7 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                     {o.poNumber}
                   </Link>
                 </td>
-                <td className="px-3 py-3">
+                <td className="min-w-48 px-3 py-3">
                   <p className="font-medium">{o.supplier.name}</p>
                   <p className="text-xs text-mute">
                     {o.supplier.city} · {LANGUAGE_NAMES[o.supplier.language]}
@@ -120,15 +122,18 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                     </p>
                   )}
                 </td>
-                <td className="min-w-40 px-3 py-3">
+                <td className="min-w-32 px-3 py-3">
                   <p>{o.item}</p>
+                  {showQty && (
+                    <p className="text-xs tabular-nums text-mute">
+                      {o.quantity.toLocaleString("en-IN")} {o.unit}
+                    </p>
+                  )}
                   {o.lastQuote && <p className="mt-0.5 line-clamp-1 max-w-xs text-xs italic text-mute">“{o.lastQuote}”</p>}
                 </td>
-                {showQty && (
-                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                    {o.quantity.toLocaleString("en-IN")} <span className="text-mute">{o.unit}</span>
-                  </td>
-                )}
+                <td className="min-w-28 max-w-44 px-3 py-3">
+                  <ImpactTag impact={o.impact} />
+                </td>
                 <td className="whitespace-nowrap px-3 py-3">
                   {formatDate(o.dueDate)}
                   {o.promisedDate && o.promisedDate !== o.dueDate && (

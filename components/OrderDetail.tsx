@@ -10,8 +10,9 @@ import { BUSINESSES, roleConfig } from "@/lib/business";
 import type { PromiseView } from "@/lib/promise-rules";
 import { TIER_LABEL, type Trust } from "@/lib/trust-rules";
 import { TIER_STYLE } from "./TrustPill";
+import { formatStake, type Impact } from "@/lib/impact";
 
-type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[]; promises: PromiseView[]; trust: Trust | null };
+type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[]; promises: PromiseView[]; trust: Trust | null; impact: Impact };
 
 function fmtDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -34,7 +35,7 @@ export function OrderDetail() {
 
   if (error) return <p className="p-6 text-center text-ink-2">{error}</p>;
   if (!data) return <p className="p-6 text-center text-mute">Loading…</p>;
-  const { order: o, supplier: s, calls, tasks, promises, trust } = data;
+  const { order: o, supplier: s, calls, tasks, promises, trust, impact } = data;
   const role = roleConfig(s.business, s.role);
   const [dueWord, promisedWord] = role.dateColumn.split(" → ");
   const label = (st: Order["status"]) => role.labels.en[st];
@@ -56,6 +57,7 @@ export function OrderDetail() {
             <div className="rounded-lg bg-white/5 px-3 py-2"><p className="text-xs text-mute">{promisedWord}</p>{fmtDate(o.promisedDate)}</div>
           </div>
           {o.delayReason && <p className="mt-2 rounded-lg bg-red-500/20 px-3 py-2 text-sm text-red-200 lg:max-w-md">⚠️ {o.delayReason}</p>}
+          {o.feeds && <ImpactBox impact={impact} feeds={o.feeds} />}
         </div>
       </header>
 
@@ -195,6 +197,26 @@ function TrustCard({ trust }: { trust: Trust }) {
         <div className="rounded-lg bg-cream-2 py-1.5"><dt className="text-mute">Answered</dt><dd className="font-bold">{trust.calls ? `${trust.answered}/${trust.calls}` : "–"}</dd></div>
       </dl>
       {trust.tier === "risky" && <p className="mt-2 text-xs text-ink-2">The assistant calls this supplier first and treats a “confirmed” as still at risk.</p>}
+    </div>
+  );
+}
+
+/** What this order feeds and what a delay would cost. */
+function ImpactBox({ impact, feeds }: { impact: Impact; feeds: string }) {
+  const bad = impact.level === "stops" || impact.level === "stopped";
+  const tone = bad ? "border-red-400/60 bg-red-500/15" : impact.level === "tight" ? "border-amber-300/60 bg-amber-400/10" : "border-white/15 bg-white/5";
+  return (
+    <div className={`mt-2 rounded-xl border px-3 py-2.5 text-sm lg:max-w-md ${tone}`}>
+      <p className="text-xs uppercase tracking-wide text-white/50">Feeds · {feeds}</p>
+      {impact.atStake > 0 ? (
+        <p className="mt-0.5 font-display text-xl font-bold text-white">
+          {bad ? "🔥 " : ""}
+          {formatStake(impact.atStake, impact.unit)} <span className="text-sm font-normal text-white/70">{impact.level === "open" ? "not confirmed yet" : "at stake"}</span>
+        </p>
+      ) : (
+        <p className="mt-0.5 font-semibold text-white">{impact.level === "none" ? "Nothing at stake" : impact.headline}</p>
+      )}
+      {impact.why && <p className="mt-1 text-xs text-white/60">{impact.why}</p>}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { diffDays, formatDate, todayISO } from "./dates";
 
 export type PlanSupplier = {
   supplierId: number;
+  /** Total at stake on this supplier's orders, in the tab's unit. */
+  atStake: number;
   trust: Pick<Trust, "score" | "tier" | "label"> | null;
   name: string;
   city: string;
@@ -107,13 +109,14 @@ function groupBySupplier(orders: OrderWithSupplier[]): PlanSupplier[] {
   for (const o of orders) {
     let s = map.get(o.supplierId);
     if (!s) {
-      s = { supplierId: o.supplierId, trust: o.trust ? { score: o.trust.score, tier: o.trust.tier, label: o.trust.label } : null, name: o.supplier.name, city: o.supplier.city, language: o.supplier.language, orders: [] };
+      s = { supplierId: o.supplierId, atStake: 0, trust: o.trust ? { score: o.trust.score, tier: o.trust.tier, label: o.trust.label } : null, name: o.supplier.name, city: o.supplier.city, language: o.supplier.language, orders: [] };
       map.set(o.supplierId, s);
     }
+    s.atStake += o.impact.atStake;
     s.orders.push({ id: o.id, poNumber: o.poNumber, item: o.item, quantity: o.quantity, unit: o.unit, dueDate: o.dueDate, status: o.status });
   }
-  // Riskiest first: the suppliers most likely to slip get called while there's still time to act.
-  return [...map.values()].sort((a, b) => (a.trust?.score ?? 101) - (b.trust?.score ?? 101));
+  // Most at stake first, then the least trusted: they get called while there's still time to act.
+  return [...map.values()].sort((a, b) => b.atStake - a.atStake || (a.trust?.score ?? 101) - (b.trust?.score ?? 101));
 }
 
 function makePlan(selected: OrderWithSupplier[], intent: Intent, filterLabel: string, n: Nouns): AssistantReply {
@@ -193,8 +196,10 @@ export function respond(intent: Intent, tab: Scope, opts: { chosenSupplierId?: n
     }
 
     case "list_risky": {
-      const risky = all.filter((o) => isAtRisk(o, today));
-      return { kind: "answer", say: T.risky(l, risky.map((o) => T.status(l, n, o))), orderIds: risky.map((o) => o.id) };
+      // Biggest impact first, and say what is at stake for the top ones.
+      const risky = all.filter((o) => isAtRisk(o, today)).sort((a, b) => b.impact.atStake - a.impact.atStake);
+      const items = risky.map((o, i) => (i < 2 && o.impact.atStake > 0 ? `${T.status(l, n, o)} (${o.impact.headline})` : T.status(l, n, o)));
+      return { kind: "answer", say: T.risky(l, items), orderIds: risky.map((o) => o.id) };
     }
 
     case "order_status": {
