@@ -2,7 +2,7 @@
 Source: hackos.scaler.com/wispr/dashboard.html (read 28 Nov 2026)
 
 ## Deadline
-- **Submit by Mon 30 Nov, 11:59 pm.** You can submit only once, and one teammate submits for the team (Team "Class A": Himanshu + Esha).
+- **Submit by Mon 30 Nov, 11:59 pm.** You can submit only once, and one teammate submits for the team (Team "Class A": Esha + Himanshu).
 - After you click Submit, links are checked within about a minute. If a check fails (repo private, video private or too long), the submission goes back to draft and you get an email. Once verified, it's final. A draft that is never submitted is auto-submitted at the deadline.
 - R2 results and finale shortlist: 2 Dec. **Finale on campus: 13 Dec.** Round 3 continues the same idea, so build for the long term.
 

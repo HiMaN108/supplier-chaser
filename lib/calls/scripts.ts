@@ -265,7 +265,7 @@ export type Scenario =
 
 /** Scripted supplier replies, keyed by supplier name (seed data). */
 export const SCENARIOS: Record<string, Scenario> = {
-  "Sharma Industries": {
+  "Kar Industries": {
     kind: "talk",
     replies: [
       { line: { text: "नमस्ते जी। अभी नहीं हुआ, स्टील late आया है, पूरा माल चार दिन बाद ही निकलेगा।", en: "Hello. Not yet, the steel came late; the full lot will go out only after four days." }, next: "partial" },
@@ -295,7 +295,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     ],
     truth: { status: "confirmed", promised: 1, confidence: 0.9 },
   },
-  "Kumar Fasteners": {
+  "Maurya Fasteners": {
     kind: "talk",
     replies: [
       { line: { text: "हाँ जी, bolts पैक हो रहे हैं, शुक्रवार को dispatch कर देंगे।", en: "Yes, the bolts are being packed; we'll dispatch on Friday." }, next: "readBack" },

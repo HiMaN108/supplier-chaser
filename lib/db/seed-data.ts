@@ -6,7 +6,7 @@ export type SeedPromise = { madeDaysAgo: number; promisedInDays: number; status?
 
 // Phone numbers are fictional placeholders (+91 99999 0xxxx).
 // For the real-call demo, set DEMO_SUPPLIER_PHONE in .env to override the
-// phone of the first contact (Sharma Industries) with a verified teammate number.
+// phone of the first contact (Kar Industries) with a verified teammate number.
 
 export type SeedOrder = {
   ref: string;
@@ -45,7 +45,7 @@ const c = (x: Omit<SeedContact, "phone">): SeedContact => ({ ...x, phone: phone(
 
 export const SEED: SeedContact[] = [
   // ---------- 🏭 ABC Auto Parts (Pune): suppliers ----------
-  c({ business: "auto", role: "supplier", name: "Sharma Industries", contactPerson: "Rajesh Sharma", city: "Pune", language: "hi", reliabilityScore: 0.62, orders: [
+  c({ business: "auto", role: "supplier", name: "Kar Industries", contactPerson: "Esha Kar", city: "Pune", language: "hi", reliabilityScore: 0.62, orders: [
     { ref: "PO-4521", feeds: "Line 1 · engine mounts", stockDays: 2, impactPerDay: 85000, item: "MS Brackets (L-type)", quantity: 500, unit: "pcs", dueInDays: 2, status: "pending", history: [{ madeDaysAgo: 6, promisedInDays: -1, quote: "पाँच दिन में पक्का भेज देंगे" }] },
     { ref: "PO-4522", feeds: "Line 1 · engine mounts", stockDays: 6, impactPerDay: 85000, item: "Mounting Plates 4mm", quantity: 300, unit: "pcs", dueInDays: 4, status: "pending" },
   ] }),
@@ -60,7 +60,7 @@ export const SEED: SeedContact[] = [
     { ref: "PO-4534", feeds: "Packing · export order", stockDays: 1, impactPerDay: 45000, item: "Blister Packs 10x10", quantity: 20000, unit: "pcs", dueInDays: 1, status: "pending" },
     { ref: "PO-4550", feeds: "Packing · dispatch", stockDays: 7, impactPerDay: 30000, item: "Printed Cartons", quantity: 5000, unit: "pcs", dueInDays: 5, status: "pending" },
   ] }),
-  c({ business: "auto", role: "supplier", name: "Kumar Fasteners", contactPerson: "Vikram Kumar", city: "Ludhiana", language: "hi", reliabilityScore: 0.91, orders: [
+  c({ business: "auto", role: "supplier", name: "Maurya Fasteners", contactPerson: "Himanshu Maurya", city: "Ludhiana", language: "hi", reliabilityScore: 0.91, orders: [
     { ref: "PO-4535", feeds: "All lines · fasteners", stockDays: 6, impactPerDay: 200000, item: "M8 Hex Bolts", quantity: 10000, unit: "pcs", dueInDays: 6, status: "pending" },
     { ref: "PO-4547", feeds: "All lines · fasteners", stockDays: 10, impactPerDay: 200000, item: "Spring Washers M8", quantity: 10000, unit: "pcs", dueInDays: 12, status: "dispatched", promisedInDays: -1 },
   ] }),

@@ -317,7 +317,7 @@ function HeroPhone() {
           <div className="mx-auto mb-4 h-1.5 w-20 rounded-full bg-white/15" />
           <div className="rounded-2xl bg-white/5 p-4 text-center">
             <p className="text-xs uppercase tracking-widest text-white/40">On call · 00:42</p>
-            <p className="mt-1 font-display text-lg font-bold">Sharma Industries</p>
+            <p className="mt-1 font-display text-lg font-bold">Kar Industries</p>
             <div className="mt-3 flex h-8 items-center justify-center gap-1" aria-hidden>
               {Array.from({ length: 18 }).map((_, i) => (
                 <span key={i} className="h-full w-1 origin-center animate-wave rounded-full bg-lav" style={{ animationDelay: `${(i % 6) * 0.1}s` }} />
@@ -352,7 +352,7 @@ function Transcript() {
   return (
     <div className="rounded-3xl border-2 border-ink bg-white p-5 shadow-[8px_8px_0_#1a1a1a] sm:p-7">
       <div className="mb-5 flex items-center justify-between">
-        <p className="font-display font-bold">Sharma Industries · PO-4521</p>
+        <p className="font-display font-bold">Kar Industries · PO-4521</p>
         <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700 ring-1 ring-red-300">Delayed</span>
       </div>
       <ol className="space-y-3">

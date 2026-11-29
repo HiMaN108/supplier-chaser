@@ -8,11 +8,13 @@ type DB = BetterSQLite3Database<typeof schema>;
 
 export function seedIfEmpty(db: DB) {
   const [{ n }] = db.select({ n: count() }).from(schema.suppliers).all();
-  // Databases made before the tiffin/clinic businesses, promise history or impact data existed are re-seeded once.
+  // Databases made before the tiffin/clinic businesses, promise history, impact data or the
+  // Kar Industries / Maurya Fasteners renames existed are re-seeded once.
   const [{ m }] = db.select({ m: count() }).from(schema.suppliers).where(eq(schema.suppliers.business, "tiffin")).all();
   const [{ p }] = db.select({ p: count() }).from(schema.promises).all();
   const [{ q }] = db.select({ q: count() }).from(schema.orders).where(isNotNull(schema.orders.impactPerDay)).all();
-  if (n > 0 && m > 0 && p > 0 && q > 0) return;
+  const [{ k }] = db.select({ k: count() }).from(schema.suppliers).where(eq(schema.suppliers.name, "Maurya Fasteners")).all();
+  if (n > 0 && m > 0 && p > 0 && q > 0 && k > 0) return;
   resetAndSeed(db);
 }
 

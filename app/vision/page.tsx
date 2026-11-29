@@ -258,12 +258,12 @@ export default function VisionPage() {
       <section className="mx-auto max-w-5xl px-5 py-24 text-center lg:px-8">
         <Sticker tone="lime" rotate={-2}>team class a ✌️</Sticker>
         <h2 className="mt-6 font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">
-          Two builders, <span className="font-serif font-normal italic">a lot of chai,</span> and one stubborn problem.
+          Two builders, <span className="font-serif font-normal italic">a lot of mineral water,</span> and one stubborn problem.
         </h2>
         <div className="mx-auto mt-10 grid max-w-2xl gap-5 sm:grid-cols-2">
           {[
-            ["Himanshu Maurya", "Builder", "bg-lav"],
             ["Esha Kar", "Builder", "bg-pink"],
+            ["Himanshu Maurya", "Builder", "bg-lav"],
           ].map(([n, r, t]) => (
             <div key={n} className={`rounded-3xl border-2 border-ink p-6 shadow-[5px_5px_0_#1a1a1a] ${t}`}>
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-ink bg-cream font-display text-2xl font-bold">

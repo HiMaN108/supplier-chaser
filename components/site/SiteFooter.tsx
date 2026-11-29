@@ -25,13 +25,13 @@ export function SiteFooter() {
           <ul className="space-y-2 text-sm">
             <li><Link href="/vision" className="hover:text-white">Vision &amp; why</Link></li>
             <li><a href="https://github.com/HiMaN108/supplier-chaser" target="_blank" rel="noreferrer" className="hover:text-white">GitHub ↗</a></li>
-            <li>Himanshu Maurya &amp; Esha Kar</li>
+            <li>Esha Kar &amp; Himanshu Maurya</li>
           </ul>
         </div>
       </div>
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-7xl px-5 py-5 text-xs text-white/40 lg:px-8">
-          Voice by Sarvam AI · Reasoning by Gemini / Claude · Made with a lot of chai ☕
+          Voice by Sarvam AI · Reasoning by Gemini / Claude · Made with a lot of mineral water 💧
         </p>
       </div>
     </footer>
