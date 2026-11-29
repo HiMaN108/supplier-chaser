@@ -53,7 +53,7 @@ Map the command to one intent:
 - list_risky: which orders are late or at risk ("kaunse orders risk mein hain?").
 - order_status: status of a specific PO or supplier ("PO 4521 ka status?").
 - send_whatsapp: message suppliers on WhatsApp ("delay wale orders WhatsApp pe bhej do").
-- summary: overall picture ("aaj ka summary batao").
+- summary: overall picture, including how much time was saved today ("aaj ka summary batao", "aaj kitna time bacha?").
 - confirm: agreeing to a proposed plan ("haan", "shuru karo", "ok go ahead", "chalo").
 - cancel: stopping ("ruko", "nahi", "cancel", "band karo").
 - unknown: anything else.

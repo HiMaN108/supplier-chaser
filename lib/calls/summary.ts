@@ -6,6 +6,7 @@ import { diffDays, formatDate } from "../dates";
 import { roleConfig, type BusinessId, type ContactRole } from "../business";
 import { trustScores } from "../trust";
 import { computeImpact, formatStake } from "../impact";
+import { formatDuration, minutesSaved } from "../time-saved";
 
 export type BatchCall = {
   id: number;
@@ -109,6 +110,11 @@ export function batchSummary(batchId: string, language: Language) {
     if (showWorst) parts.push(`${worst.r.suppliers.name}${worst.r.suppliers.name.endsWith("s") ? "'" : "'s"} ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
     if (humans.length) parts.push(`${humans.join(", ")} need${humans.length === 1 ? "s" : ""} a call back from you.`);
   }
+
+  // The time this round saved a person, as an estimate.
+  const answered = list.filter((c) => c.state === "done").length;
+  const saved = minutesSaved(answered, list.filter((c) => c.state === "no_answer").length);
+  if (done && saved > 0) parts.push(hi ? `इस राउंड में आपके लगभग ${formatDuration(saved, "hi")} बचे।` : `This round saved you about ${formatDuration(saved)}.`);
 
   return { done, total: list.length, finished: finished.length, counts, say: parts.join(" ") };
 }

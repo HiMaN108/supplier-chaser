@@ -10,6 +10,9 @@ import { OrderToolbar, FILTER_CHIPS } from "@/components/OrderToolbar";
 import { VoiceAssistant } from "@/components/VoiceAssistant";
 import { matchesFilter, matchesQuery, type OrderFilter } from "@/lib/order-filters";
 import { formatStake } from "@/lib/impact";
+import { formatDuration, TIME_SAVED_ASSUMPTION } from "@/lib/time-saved";
+import type { DayStats } from "@/lib/stats";
+import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 import type { OrderWithSupplier, Summary } from "@/lib/orders";
 import type { ProviderStatus } from "@/lib/providers";
 import type { Language } from "@/lib/db/schema";
@@ -33,6 +36,7 @@ function savedScope(): { business: BusinessId; role: ContactRole } {
 export default function Home() {
   const [orders, setOrders] = useState<OrderWithSupplier[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [day, setDay] = useState<DayStats | null>(null);
   const [providers, setProviders] = useState<ProviderStatus | null>(null);
   const [highlight, setHighlight] = useState<Set<number>>(new Set());
   const [batch, setBatch] = useState<{ id: string; language: Language } | null>(null);
@@ -67,8 +71,17 @@ export default function Home() {
           setSummary(data.summary);
         })
         .catch(() => {});
+    const loadDay = () =>
+      fetch(`/api/stats?business=${scope.business}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((d: DayStats) => alive && setDay(d))
+        .catch(() => {});
     load();
-    const t = setInterval(load, 3000);
+    loadDay();
+    const t = setInterval(() => {
+      load();
+      loadDay();
+    }, 3000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -83,6 +96,7 @@ export default function Home() {
     setScope((cur) => (cur && cur.business === next.business && cur.role === next.role ? cur : next));
     setOrders([]);
     setSummary(null);
+    setDay(null);
     setFilter("all");
     setQuery("");
     setHighlight(new Set());
@@ -158,6 +172,7 @@ export default function Home() {
               <Stat label="At risk" longLabel="At risk of missing due date" value={summary.atRisk} tone="red" active={filter === "at_risk"} onClick={() => pickStat("at_risk")} />
             </div>
           )}
+          {day && <TodayStrip day={day} example={role.example} />}
         </div>
       </header>
 
@@ -234,6 +249,27 @@ export default function Home() {
         </aside>
       </div>
     </main>
+  );
+}
+
+/** What the assistant did today: the time it gave back. */
+function TodayStrip({ day, example }: { day: DayStats; example: string }) {
+  const pill = "flex items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-3 py-1.5";
+  if (day.calls === 0) {
+    return <p className="mt-3 text-xs text-white/50 lg:mt-5 lg:text-sm">🤖 No calls yet today. Try “{example}”.</p>;
+  }
+  return (
+    <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 text-xs text-white/80 lg:mx-0 lg:mt-5 lg:flex-wrap lg:px-0 lg:text-sm">
+      <span className={`${pill} border-lime/40 bg-lime/15 font-semibold text-lime`} title={TIME_SAVED_ASSUMPTION}>
+        ⏱ ~{formatDuration(day.minutesSaved)} saved today
+      </span>
+      <span className={pill} title={day.languages.map((l) => LANGUAGE_NAMES[l]).join(", ")}>
+        🤖 {day.calls} call{day.calls === 1 ? "" : "s"}
+        {day.languages.length > 1 && ` in ${day.languages.length} languages`}
+      </span>
+      {day.delaysCaught > 0 && <span className={pill}>🚨 {day.delaysCaught} delay{day.delaysCaught === 1 ? "" : "s"} caught early</span>}
+      {day.callBacks > 0 && <span className={`${pill} border-pink/40 text-pink`}>📞 {day.callBacks} need{day.callBacks === 1 ? "s" : ""} a call back</span>}
+    </div>
   );
 }
 

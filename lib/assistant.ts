@@ -4,6 +4,8 @@ import type { Intent } from "./ai/intent";
 import { isAtRisk, listOrders, type OrderWithSupplier, type Scope } from "./orders";
 import { refDigits, roleConfig, rolesOf, type ContactRole } from "./business";
 import type { Trust } from "./trust-rules";
+import { todayStats } from "./stats";
+import { formatDuration } from "./time-saved";
 import { diffDays, formatDate, todayISO } from "./dates";
 
 // ---------- Types shared with the client ----------
@@ -216,7 +218,14 @@ export function respond(intent: Intent, tab: Scope, opts: { chosenSupplierId?: n
     case "summary": {
       const counts = { pending: 0, confirmed: 0, dispatched: 0, delayed: 0, unclear: 0, no_answer: 0 } as Record<OrderStatus, number>;
       for (const o of all) counts[o.status]++;
-      return { kind: "answer", say: T.summary(l, n, counts) };
+      const day = todayStats(scope.business);
+      const today =
+        day.calls === 0
+          ? ""
+          : l === "hi"
+            ? ` आज ${day.calls} कॉल, लगभग ${formatDuration(day.minutesSaved, "hi")} बचे${day.delaysCaught ? `, ${day.delaysCaught} देरी पहले से पकड़ी` : ""}।`
+            : ` Today: ${day.calls} call${day.calls === 1 ? "" : "s"}, about ${formatDuration(day.minutesSaved)} saved${day.delaysCaught ? `, ${day.delaysCaught} delay${day.delaysCaught === 1 ? "" : "s"} caught early` : ""}.`;
+      return { kind: "answer", say: T.summary(l, n, counts) + today };
     }
 
     default:
