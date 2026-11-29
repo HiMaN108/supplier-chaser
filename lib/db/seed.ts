@@ -2,15 +2,16 @@ import { count, eq, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import { SEED } from "./seed-data";
-import { addDays, todayISO } from "../dates";
+import { addDays, formatDate, todayISO } from "../dates";
 
 type DB = BetterSQLite3Database<typeof schema>;
 
 export function seedIfEmpty(db: DB) {
   const [{ n }] = db.select({ n: count() }).from(schema.suppliers).all();
-  // Databases made before the tiffin and clinic businesses existed are re-seeded once.
+  // Databases made before the tiffin/clinic businesses or promise history existed are re-seeded once.
   const [{ m }] = db.select({ m: count() }).from(schema.suppliers).where(eq(schema.suppliers.business, "tiffin")).all();
-  if (n > 0 && m > 0) return;
+  const [{ p }] = db.select({ p: count() }).from(schema.promises).all();
+  if (n > 0 && m > 0 && p > 0) return;
   resetAndSeed(db);
 }
 
@@ -20,6 +21,7 @@ export function resetAndSeed(db: DB) {
   const demoPhone = process.env.DEMO_SUPPLIER_PHONE?.trim().replace(/^\+91x+$/i, "") || undefined;
 
   db.transaction((tx) => {
+    tx.delete(schema.promises).run();
     tx.delete(schema.messages).run();
     tx.delete(schema.tasks).run();
     tx.delete(schema.calls).run();
@@ -32,7 +34,8 @@ export function resetAndSeed(db: DB) {
       const phone = i === 0 && demoPhone ? demoPhone : contact.phone;
       const { id } = tx.insert(schema.suppliers).values({ ...contact, phone }).returning({ id: schema.suppliers.id }).get();
       for (const o of orders) {
-        tx.insert(schema.orders)
+        const promised = o.promisedInDays !== undefined ? addDays(today, o.promisedInDays) : null;
+        const { id: orderId } = tx.insert(schema.orders)
           .values({
             poNumber: o.ref,
             supplierId: id,
@@ -46,7 +49,31 @@ export function resetAndSeed(db: DB) {
             lastQuote: o.lastQuote ?? null,
             updatedAt: now,
           })
-          .run();
+          .returning({ id: schema.orders.id })
+          .get();
+
+        // Promise history: older promises first, then the current one.
+        const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+        for (const h of o.history ?? []) {
+          tx.insert(schema.promises)
+            .values({
+              orderId,
+              supplierId: id,
+              promisedDate: addDays(today, h.promisedInDays),
+              quote: h.quote ?? null,
+              status: h.status ?? "open",
+              note: h.note?.replace("{promised}", formatDate(promised)) ?? null,
+              madeAt: ago(h.madeDaysAgo),
+              resolvedAt: h.status && h.status !== "open" ? ago(Math.max(0, h.madeDaysAgo - 3)) : null,
+            })
+            .run();
+        }
+        if (promised) {
+          const kept = o.status === "dispatched";
+          tx.insert(schema.promises)
+            .values({ orderId, supplierId: id, promisedDate: promised, quote: o.lastQuote ?? null, status: kept ? "kept" : "open", madeAt: ago(kept ? 5 : 1), resolvedAt: kept ? ago(1) : null })
+            .run();
+        }
       }
     });
   });

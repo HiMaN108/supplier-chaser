@@ -6,7 +6,8 @@ import { calls, orders, suppliers, type CallExtraction, type CallTurn, type Lang
 import { formatDate, resolveRelativeDate, todayISO } from "../dates";
 import { activeProvider, structured } from "../ai/llm";
 import { LANGUAGE_NAMES } from "../voice/languages";
-import { agentLines, callCtx, greetArgs, type CallCtx, type Line } from "./scripts";
+import { agentLines, callCtx, greetArgs, greetingWithMemory, type CallCtx, type Line } from "./scripts";
+import { lastBrokenPromise, promiseContext } from "../promises";
 import { BUSINESSES, roleConfig, type CallVariant } from "../business";
 
 // A live call: the supplier talks to the assistant from the /supplier page on
@@ -57,7 +58,8 @@ function appendTurn(callId: number, speaker: CallTurn["speaker"], line: Line) {
 }
 
 function greeting(contact: Supplier, callOrders: Order[]): Line {
-  return agentLines(contact.language, callCtx(contact)).greet(greetArgs(callOrders));
+  const broken = contact.role === "supplier" ? lastBrokenPromise(callOrders.map((o) => o.id)) : null;
+  return greetingWithMemory(agentLines(contact.language, callCtx(contact)), greetArgs(callOrders), broken?.promisedDate ?? null);
 }
 
 // ---------- Public actions (used by the /api/live routes) ----------
@@ -120,7 +122,9 @@ Rules:
 - If they ask for a person/manager or refuse to talk, say the ${biz.manager} will call back, and end.
 - If their words look garbled (speech-to-text errors), ask them to repeat.
 - Never invent facts. Never agree to change prices or quantities.
-- Dates: say them like "2 December" or "Thursday, 4 December", not ISO.`;
+- Dates: say them like "2 December" or "Thursday, 4 December", not ISO.
+- Memory: you may be given what they promised on earlier calls. If an earlier promise was broken, the greeting already mentioned it; do not repeat it, but if they now give a new date, ask once, politely, what will be different this time, and ask them to commit firmly. Never blame or threaten.
+- If they now give the same date they promised before, treat it as a re-confirmation.`;
 }
 
 async function nextTurn(contact: Supplier, callOrders: Order[], transcript: CallTurn[], callId: number): Promise<{ line: Line; end: boolean; source: string }> {
@@ -139,6 +143,10 @@ async function nextTurn(contact: Supplier, callOrders: Order[], transcript: Call
           `Today is ${today} (${new Date(`${today}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" })}).`,
           `${roleConfig(contact.business, contact.role).itemColumn} on this call:`,
           ...callOrders.map((o) => `- ${o.poNumber}: ${o.quantity} ${o.unit} ${o.item}, due ${o.dueDate} (${formatDate(o.dueDate)})`),
+          ...(() => {
+            const memory = promiseContext(callOrders);
+            return memory.length ? [``, `Earlier promises (from past calls):`, ...memory] : [];
+          })(),
           ``,
           `Call so far:`,
           ...transcript.map((t) => `${t.speaker === "agent" ? "Assistant" : contact.name}: ${t.text}`),

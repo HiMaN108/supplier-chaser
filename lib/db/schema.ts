@@ -92,6 +92,29 @@ export const calls = sqliteTable("calls", {
   endedAt: text("ended_at"),
 });
 
+export const PROMISE_STATUSES = ["open", "kept", "broken", "replaced"] as const;
+export type PromiseStatus = (typeof PROMISE_STATUSES)[number];
+
+// Every date a contact commits to on a call. The assistant reads this before
+// the next call ("last time you said the 28th...") and it feeds the trust score.
+export const promises = sqliteTable("promises", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id),
+  supplierId: integer("supplier_id")
+    .notNull()
+    .references(() => suppliers.id),
+  callId: integer("call_id"),
+  promisedDate: text("promised_date").notNull(), // ISO yyyy-mm-dd
+  quantity: integer("quantity"), // partial quantity, if the promise was for part of the order
+  quote: text("quote"),
+  status: text("status").$type<PromiseStatus>().notNull().default("open"),
+  note: text("note"), // "slipped to 3 Dec", "dispatched late"
+  madeAt: text("made_at").notNull(),
+  resolvedAt: text("resolved_at"),
+});
+
 export const tasks = sqliteTable("tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   type: text("type").$type<"call_back" | "follow_up" | "whatsapp">().notNull(),
@@ -117,3 +140,4 @@ export type Order = typeof orders.$inferSelect;
 export type Call = typeof calls.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type PromiseRow = typeof promises.$inferSelect;

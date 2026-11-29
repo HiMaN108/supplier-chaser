@@ -5,10 +5,11 @@ import { orders, suppliers, type Order, type OrderStatus, type Supplier } from "
 import { todayISO } from "./dates";
 import { isAtRisk, isDueSoonUnconfirmed, OPEN_STATUSES } from "./order-filters";
 import type { BusinessId, ContactRole } from "./business";
+import { brokenCounts } from "./promises";
 
 export { isAtRisk };
 
-export type OrderWithSupplier = Order & { supplier: Supplier };
+export type OrderWithSupplier = Order & { supplier: Supplier; brokenPromises: number };
 
 export type Scope = { business: BusinessId; role: ContactRole };
 
@@ -22,7 +23,8 @@ export function listOrders(scope?: Scope): OrderWithSupplier[] {
     .where(scope ? and(eq(suppliers.business, scope.business), eq(suppliers.role, scope.role)) : undefined)
     .orderBy(asc(orders.dueDate))
     .all();
-  return rows.map((r) => ({ ...r.orders, supplier: r.suppliers }));
+  const broken = brokenCounts();
+  return rows.map((r) => ({ ...r.orders, supplier: r.suppliers, brokenPromises: broken.get(r.orders.id) ?? 0 }));
 }
 
 export type Summary = {

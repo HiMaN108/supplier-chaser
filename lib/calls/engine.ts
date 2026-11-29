@@ -4,8 +4,9 @@ import { getDb } from "../db/client";
 import { calls, orders, suppliers, tasks, type Call, type CallExtraction, type CallTurn, type Order, type Supplier } from "../db/schema";
 import { addDays, formatDate, resolveRelativeDate, todayISO } from "../dates";
 import { extractOutcome, statusForOrder } from "../ai/extract";
-import { agentLines, callCtx, DEFAULT_SCENARIO, greetArgs, SCENARIOS, SUPPLIER_YES, type Line, type ScenarioTruth } from "./scripts";
+import { agentLines, callCtx, DEFAULT_SCENARIO, greetArgs, greetingWithMemory, SCENARIOS, SUPPLIER_YES, type Line, type ScenarioTruth } from "./scripts";
 import { roleConfig } from "../business";
+import { lastBrokenPromise, settlePromises } from "../promises";
 import { canPlaceRealCalls } from "../providers";
 import { startRealCall } from "./twilio";
 import { forgetRuleState, isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS, ruleOutcome } from "./live";
@@ -132,7 +133,8 @@ async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Orde
     await sleep(speakMs(line.text));
   };
 
-  await say("agent", agent.greet(greetArgs(callOrders)));
+  const broken = supplier.role === "supplier" ? lastBrokenPromise(callOrders.map((o) => o.id)) : null;
+  await say("agent", greetingWithMemory(agent, greetArgs(callOrders), broken?.promisedDate ?? null));
 
   const promised = promisedDateFor(scenario.truth, callOrders[0].dueDate);
   for (const reply of scenario.replies) {
@@ -202,6 +204,8 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
         .where(eq(orders.id, o.id))
         .run();
     }
+
+    settlePromises(tx, { callId, supplierId: contact.id, orders: callOrders, result, isSupplier: contact.role === "supplier", now: ts });
 
     const firstOrder = callOrders[0]?.id ?? null;
     if (result.needsHuman) {

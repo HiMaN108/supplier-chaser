@@ -7,8 +7,9 @@ import { StatusBadge } from "@/components/StatusBadge";
 import type { Call, Order, Supplier, Task } from "@/lib/db/schema";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 import { BUSINESSES, roleConfig } from "@/lib/business";
+import type { PromiseView } from "@/lib/promise-rules";
 
-type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[] };
+type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[]; promises: PromiseView[] };
 
 function fmtDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -31,7 +32,7 @@ export function OrderDetail() {
 
   if (error) return <p className="p-6 text-center text-ink-2">{error}</p>;
   if (!data) return <p className="p-6 text-center text-mute">Loading…</p>;
-  const { order: o, supplier: s, calls, tasks } = data;
+  const { order: o, supplier: s, calls, tasks, promises } = data;
   const reliability = Math.round(s.reliabilityScore * 100);
   const role = roleConfig(s.business, s.role);
   const [dueWord, promisedWord] = role.dateColumn.split(" → ");
@@ -74,6 +75,8 @@ export function OrderDetail() {
             </div>
           )}
         </div>
+
+        {promises.length > 0 && <PromiseTimeline promises={promises} supplier={s.role === "supplier"} />}
 
         {tasks.filter((t) => !t.done).length > 0 && (
           <div>
@@ -128,5 +131,47 @@ export function OrderDetail() {
       </section>
       </div>
     </main>
+  );
+}
+
+const PROMISE_STYLE: Record<PromiseView["status"], { label: string; icon: string; className: string }> = {
+  open: { label: "Open", icon: "⏳", className: "bg-blue-50 text-blue-700 ring-blue-200" },
+  kept: { label: "Kept", icon: "✓", className: "bg-green-50 text-green-700 ring-green-200" },
+  broken: { label: "Broken", icon: "✗", className: "bg-red-50 text-red-700 ring-red-200" },
+  replaced: { label: "Changed", icon: "↻", className: "bg-cream-2 text-ink-2 ring-line" },
+};
+
+/** Every date they committed to, and what became of it. The assistant reads this before calling. */
+function PromiseTimeline({ promises, supplier }: { promises: PromiseView[]; supplier: boolean }) {
+  const broken = promises.filter((p) => p.status === "broken").length;
+  return (
+    <div>
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">{supplier ? "Promise history" : "Booking history"}</h2>
+        {supplier && broken > 0 && <span className="text-xs font-semibold text-red-700">{broken} broken</span>}
+      </div>
+      <ol className="relative space-y-3 border-l-2 border-line pl-4">
+        {[...promises].reverse().map((p) => {
+          const st = PROMISE_STYLE[p.status];
+          return (
+            <li key={p.id} className="relative">
+              <span className={`absolute -left-[1.4rem] top-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold ring-1 ${st.className}`} aria-hidden>
+                {st.icon}
+              </span>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold">{fmtDate(p.promisedDate)}</p>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${st.className}`}>{st.label}</span>
+              </div>
+              <p className="text-xs text-mute">
+                said on {fmtDate(p.madeAt)}
+                {p.note && ` · ${p.note}`}
+              </p>
+              {p.quote && <p className="mt-0.5 text-xs italic text-ink-2">“{p.quote}”</p>}
+            </li>
+          );
+        })}
+      </ol>
+      {supplier && broken > 0 && <p className="mt-2 rounded-lg bg-lav/50 px-3 py-2 text-xs text-ink-2">🧠 The assistant brings this up politely on the next call.</p>}
+    </div>
   );
 }

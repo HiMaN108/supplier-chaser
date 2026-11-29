@@ -49,6 +49,11 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                 <div className="min-w-0">
                   <p className="font-semibold">
                     {o.poNumber} · <span className="font-normal text-ink-2">{o.supplier.name}</span>
+                    {o.brokenPromises > 0 && (
+                    <span className="ml-1.5 whitespace-nowrap rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700" title="Promises broken on this order">
+                      ↻ broke {o.brokenPromises}
+                    </span>
+                  )}
                   </p>
                   <p className="truncate text-sm text-ink-2">
                     {o.item}
@@ -93,7 +98,14 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                   </Link>
                 </td>
                 <td className="px-3 py-3">
-                  <p className="whitespace-nowrap font-medium">{o.supplier.name}</p>
+                  <p className="whitespace-nowrap font-medium">
+                    {o.supplier.name}
+                    {o.brokenPromises > 0 && (
+                    <span className="ml-1.5 whitespace-nowrap rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700" title="Promises broken on this order">
+                      ↻ broke {o.brokenPromises}
+                    </span>
+                  )}
+                  </p>
                   <p className="text-xs text-mute">
                     {o.supplier.city} · {LANGUAGE_NAMES[o.supplier.language]}
                   </p>

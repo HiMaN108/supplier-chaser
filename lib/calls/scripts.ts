@@ -20,6 +20,8 @@ export type AgentLines = {
   close: Line;
   human: Line;
   noted: Line;
+  /** Brings up a broken promise (supplier calls only). */
+  reminder?: (date: string) => Line;
 };
 
 const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
@@ -34,6 +36,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "धन्यवाद! मैं WhatsApp पर confirmation भेज रही हूँ।", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `ज़रूर, हमारे ${c.manager} आपको वापस कॉल करेंगे। धन्यवाद।`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "ठीक है, मैंने नोट कर लिया। हम फिर से संपर्क करेंगे।", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `पिछली बार आपने ${d} का वादा किया था, वो पूरा नहीं हुआ।`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   ta: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -46,6 +49,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "நன்றி! WhatsApp-இல் உறுதிப்படுத்தல் அனுப்புகிறேன்.", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `சரி, எங்கள் ${c.manager} உங்களை திரும்ப அழைப்பார். நன்றி.`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "சரி, குறித்துக்கொண்டேன். மீண்டும் தொடர்பு கொள்கிறோம்.", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `கடந்த முறை ${d} என்று உறுதி சொன்னீர்கள், அது நடக்கவில்லை.`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   gu: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -58,6 +62,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "આભાર! હું WhatsApp પર confirmation મોકલું છું.", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `ચોક્કસ, અમારા ${c.manager} તમને પાછો ફોન કરશે. આભાર.`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "ઠીક છે, મેં નોંધી લીધું. અમે ફરી સંપર્ક કરીશું.", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `ગયા વખતે તમે ${d} નું પ્રોમિસ આપ્યું હતું, એ પૂરું ન થયું.`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   pa: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -70,6 +75,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "ਧੰਨਵਾਦ! ਮੈਂ WhatsApp ਤੇ confirmation ਭੇਜ ਰਹੀ ਹਾਂ।", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `ਜ਼ਰੂਰ, ਸਾਡੇ ${c.manager} ਤੁਹਾਨੂੰ ਵਾਪਸ ਫ਼ੋਨ ਕਰਨਗੇ। ਧੰਨਵਾਦ।`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "ਠੀਕ ਹੈ, ਮੈਂ ਨੋਟ ਕਰ ਲਿਆ। ਅਸੀਂ ਫਿਰ ਸੰਪਰਕ ਕਰਾਂਗੇ।", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `ਪਿਛਲੀ ਵਾਰ ਤੁਸੀਂ ${d} ਦਾ ਵਾਅਦਾ ਕੀਤਾ ਸੀ, ਉਹ ਪੂਰਾ ਨਹੀਂ ਹੋਇਆ।`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   mr: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -82,6 +88,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "धन्यवाद! मी WhatsApp वर confirmation पाठवते.", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `नक्की, आमचे ${c.manager} तुम्हाला परत फोन करतील. धन्यवाद.`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "ठीक आहे, मी नोंद केली. आम्ही पुन्हा संपर्क करू.", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `मागच्या वेळी तुम्ही ${d} चं promise दिलं होतं, ते पूर्ण झालं नाही.`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   bn: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -94,6 +101,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "ধন্যবাদ! আমি WhatsApp-এ confirmation পাঠাচ্ছি।", en: "Thank you! I'm sending a confirmation on WhatsApp." },
     human: { text: `অবশ্যই, আমাদের ${c.manager} আপনাকে ফোন করবেন। ধন্যবাদ।`, en: `Sure, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "ঠিক আছে, নোট করে নিলাম। আমরা আবার যোগাযোগ করব।", en: "Okay, I've noted it. We'll follow up again." },
+    reminder: (d) => ({ text: `গতবার আপনি ${d} কথা দিয়েছিলেন, সেটা হয়নি।`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
   en: (c) => ({
     greet: ({ refs: po, qty, item }) => ({
@@ -106,6 +114,7 @@ const SUPPLY: Record<Language, (c: CallCtx) => AgentLines> = {
     close: { text: "Thank you! I'll send a confirmation on WhatsApp.", en: "Thank you! I'll send a confirmation on WhatsApp." },
     human: { text: `Of course, our ${c.manager} will call you back. Thank you.`, en: `Of course, our ${c.manager} will call you back. Thank you.` },
     noted: { text: "Okay, noted. We'll follow up again.", en: "Okay, noted. We'll follow up again." },
+    reminder: (d) => ({ text: `Last time you promised ${d}, and that didn't happen.`, en: `Last time you promised ${d}, and that didn't happen.` }),
   }),
 };
 
@@ -188,6 +197,14 @@ const PATIENT: Partial<Record<Language, (c: CallCtx) => AgentLines>> = {
     noted: { text: "Okay, we'll call you again. Thank you.", en: "Okay, we'll call you again. Thank you." },
   }),
 };
+
+/** Greeting plus, when a promise was broken, a polite reminder of it. */
+export function greetingWithMemory(agent: AgentLines, g: GreetArgs, brokenDate: string | null): Line {
+  const greet = agent.greet(g);
+  if (!brokenDate || !agent.reminder) return greet;
+  const r = agent.reminder(formatDate(brokenDate));
+  return { text: `${greet.text} ${r.text}`, en: `${greet.en} ${r.en}` };
+}
 
 /** What the assistant says, for this contact's business, role and language. */
 export function agentLines(language: Language, ctx: CallCtx): AgentLines {

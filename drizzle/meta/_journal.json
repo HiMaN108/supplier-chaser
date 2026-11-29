@@ -15,6 +15,13 @@
       "when": 1795937818118,
       "tag": "0001_businesses",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795940975409,
+      "tag": "0002_promises",
+      "breakpoints": true
     }
   ]
 }
