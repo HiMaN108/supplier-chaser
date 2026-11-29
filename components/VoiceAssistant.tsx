@@ -7,6 +7,7 @@ import type { Intent } from "@/lib/ai/intent";
 import type { Language } from "@/lib/db/schema";
 import { LANGUAGE_CHIPS, type LanguageChoice } from "@/lib/voice/languages";
 import { PlanCard } from "./PlanCard";
+import { roleConfig, type BusinessId, type ContactRole } from "@/lib/business";
 
 const MIN_CONFIDENCE = 0.7;
 
@@ -24,17 +25,26 @@ const STARTING: Record<"hi" | "en", (n: number) => string> = {
 
 export function VoiceAssistant({
   sarvam,
+  business,
+  role,
+  onRole,
   onHighlight,
   onCallsQueued,
   announcement,
 }: {
   sarvam: boolean;
+  /** The business and tab open on the dashboard; commands are scoped to them. */
+  business: BusinessId;
+  role: ContactRole;
+  /** The command was about the other side (e.g. "call the patients"): switch tabs. */
+  onRole: (role: ContactRole) => void;
   onHighlight: (ids: number[]) => void;
   onCallsQueued: (batchId: string, language: Language) => void;
   /** Text to speak when it changes (e.g. the batch summary). */
   announcement: { id: string; text: string } | null;
 }) {
   const voice = useVoice({ sarvam });
+  const roleCfg = roleConfig(business, role);
   const [choice, setChoice] = useState<LanguageChoice>("auto");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [plan, setPlanState] = useState<Plan | null>(null);
@@ -143,11 +153,12 @@ export function VoiceAssistant({
         const res = await fetch("/api/assistant", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, awaitingConfirm: Boolean(planRef.current), ...extra }),
+          body: JSON.stringify({ text, awaitingConfirm: Boolean(planRef.current), business, role, ...extra }),
         });
         if (!res.ok) throw new Error("Assistant is unavailable");
-        const data = (await res.json()) as { reply: AssistantReply; intent: Intent };
+        const data = (await res.json()) as { reply: AssistantReply; intent: Intent; role?: ContactRole };
         replyLang.current = data.intent.replyLanguage;
+        if (data.role && data.role !== role) onRole(data.role);
         setThinking(false);
         return await handleReply(data.reply);
       } catch (e) {
@@ -157,7 +168,7 @@ export function VoiceAssistant({
         setThinking(false);
       }
     },
-    [handleReply],
+    [business, handleReply, onRole, role],
   );
 
   const accept = useCallback(
@@ -215,11 +226,11 @@ export function VoiceAssistant({
     // Desktop: a side panel, mic on top and the cards below.
     <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col lg:static lg:z-auto lg:flex-col-reverse lg:gap-3">
       <div className="mx-auto w-full max-w-md space-y-2 px-3 pb-2 lg:max-w-none lg:space-y-3 lg:px-0 lg:pb-0">
-        {plan && <PlanCard plan={plan} busy={busy} onStart={startCalls} onCancel={() => cancelPlan()} />}
+        {plan && <PlanCard plan={plan} role={roleCfg} busy={busy} onStart={startCalls} onCancel={() => cancelPlan()} />}
 
         {pendingChoice && (
           <div className="rounded-2xl bg-white p-3 shadow-lg ring-1 ring-line">
-            <p className="mb-2 text-sm font-medium text-ink-2">Which supplier? · कौन सा?</p>
+            <p className="mb-2 text-sm font-medium text-ink-2">Which {roleCfg.contact.en.toLowerCase()}? · कौन सा?</p>
             <div className="grid gap-2">
               {pendingChoice.options.map((o) => (
                 <button
@@ -323,7 +334,7 @@ export function VoiceAssistant({
             <input
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
-              placeholder="Is hafte due unconfirmed orders ke suppliers ko call karo"
+              placeholder={roleCfg.example}
               className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2 text-sm"
             />
             <button className="rounded-xl bg-night px-4 text-sm font-semibold text-white">Send</button>

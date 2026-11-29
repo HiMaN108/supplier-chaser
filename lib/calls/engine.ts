@@ -4,7 +4,8 @@ import { getDb } from "../db/client";
 import { calls, orders, suppliers, tasks, type Call, type CallExtraction, type CallTurn, type Order, type Supplier } from "../db/schema";
 import { addDays, formatDate, resolveRelativeDate, todayISO } from "../dates";
 import { extractOutcome, statusForOrder } from "../ai/extract";
-import { AGENT, DEFAULT_SCENARIO, SCENARIOS, SUPPLIER_YES, type Line, type ScenarioTruth } from "./scripts";
+import { agentLines, callCtx, DEFAULT_SCENARIO, greetArgs, SCENARIOS, SUPPLIER_YES, type Line, type ScenarioTruth } from "./scripts";
+import { roleConfig } from "../business";
 import { canPlaceRealCalls } from "../providers";
 import { startRealCall } from "./twilio";
 import { forgetRuleState, isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS, ruleOutcome } from "./live";
@@ -86,7 +87,9 @@ async function runLiveCall(call: Call) {
 
   forgetRuleState(call.id);
   const transcript = db.select({ transcript: calls.transcript }).from(calls).where(eq(calls.id, call.id)).get()?.transcript ?? [];
-  await finishCall(call.id, () => ruleOutcome(transcript));
+  const first = db.select({ dueDate: orders.dueDate }).from(orders).where(inArray(orders.id, call.orderIds)).get();
+  const contact = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
+  await finishCall(call.id, () => ruleOutcome(transcript, callCtx(contact).variant, first?.dueDate ?? todayISO()));
 }
 
 // ---------- Simulated call ----------
@@ -102,14 +105,15 @@ function setState(callId: number, state: Call["state"], extra: Partial<Call> = {
   getDb().update(calls).set({ state, ...extra }).where(eq(calls.id, callId)).run();
 }
 
-function promisedDateFor(truth: ScenarioTruth): string | null {
+function promisedDateFor(truth: ScenarioTruth, dueDate: string): string | null {
   if (truth.promised === null) return null;
+  if (truth.promised === "due") return dueDate;
   if (typeof truth.promised === "number") return addDays(todayISO(), truth.promised);
   return resolveRelativeDate(truth.promised);
 }
 
 async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Order[]) {
-  const agent = AGENT[supplier.language];
+  const agent = agentLines(supplier.language, callCtx(supplier));
   const scenario = SCENARIOS[supplier.name] ?? DEFAULT_SCENARIO;
 
   setState(call.id, "dialling", { startedAt: now(), transcript: [] });
@@ -123,23 +127,21 @@ async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Orde
   }
 
   setState(call.id, "talking");
-  const first = callOrders[0];
-  const pos = callOrders.map((o) => o.poNumber.replace("PO-", "")).join(", ");
   const say = async (speaker: CallTurn["speaker"], line: Line) => {
     appendTurn(call.id, speaker, line);
     await sleep(speakMs(line.text));
   };
 
-  await say("agent", agent.greet(pos, `${first.quantity.toLocaleString("en-IN")}`, first.item));
+  await say("agent", agent.greet(greetArgs(callOrders)));
 
-  const promised = promisedDateFor(scenario.truth);
+  const promised = promisedDateFor(scenario.truth, callOrders[0].dueDate);
   for (const reply of scenario.replies) {
     await say("supplier", reply.line);
     if (reply.next === "clarify") await say("agent", agent.clarify);
     else if (reply.next === "partial") await say("agent", agent.partial);
     else if (reply.next === "readBack") {
       // Read the date (and partial quantity) back before closing, as promised in Round 1.
-      const partialDate = scenario.truth.quantityReady ? addDays(todayISO(), 2) : promised;
+      const partialDate = scenario.truth.quantityReady ? addDays(todayISO(), scenario.truth.partialInDays ?? 2) : promised;
       const qty = scenario.truth.quantityReady ? String(scenario.truth.quantityReady) : undefined;
       await say("agent", agent.readBack(formatDate(partialDate), qty));
       await say("supplier", SUPPLIER_YES[supplier.language]);
@@ -165,7 +167,7 @@ async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Orde
 }
 
 function noAnswer(): CallExtraction {
-  return { status: "no_answer", promisedDate: null, quantityReady: null, reason: "Supplier did not answer", confidence: 1, quote: null, needsHuman: false };
+  return { status: "no_answer", promisedDate: null, quantityReady: null, reason: "Did not answer", confidence: 1, quote: null, needsHuman: false };
 }
 
 // ---------- Outcome ----------
@@ -179,7 +181,9 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
   const db = getDb();
   const call = db.select().from(calls).where(eq(calls.id, callId)).get()!;
   const callOrders = db.select().from(orders).where(inArray(orders.id, call.orderIds)).all();
-  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript }, fallback);
+  const contact = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
+  const role = roleConfig(contact.business, contact.role);
+  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript, guide: role.outcomeGuide, contactNoun: role.contact.en }, fallback);
   console.log(`[calls] call ${callId} → ${result.status} (${source}, confidence ${result.confidence})`);
 
   const ts = now();
@@ -201,7 +205,7 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
 
     const firstOrder = callOrders[0]?.id ?? null;
     if (result.needsHuman) {
-      tx.insert(tasks).values({ type: "call_back", orderId: firstOrder, note: "Supplier asked to speak to a person. Call back.", dueAt: ts }).run();
+      tx.insert(tasks).values({ type: "call_back", orderId: firstOrder, note: result.reason ? (/call back/i.test(result.reason) ? `${result.reason}.` : `${result.reason}. Call back now.`) : `${role.contact.en} asked to speak to a person. Call back.`, dueAt: ts }).run();
     } else if (result.status === "no_answer") {
       const retryAt = new Date(Date.now() + 30 * 60_000).toISOString();
       tx.insert(tasks).values({ type: "follow_up", orderId: firstOrder, note: `No answer (attempt ${call.attempt}/3). Retry in 30 minutes; WhatsApp ready.`, dueAt: retryAt }).run();
@@ -209,9 +213,11 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
       tx.insert(tasks).values({ type: "follow_up", orderId: firstOrder, note: `Vague answer${result.quote ? `: “${result.quote}”` : ""}. Follow up tomorrow.`, dueAt: addDays(todayISO(), 1) }).run();
     }
 
-    const s = tx.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
-    const score = Math.min(1, Math.max(0, s.reliabilityScore + RELIABILITY_DELTA[result.status]));
-    tx.update(suppliers).set({ reliabilityScore: Math.round(score * 100) / 100 }).where(eq(suppliers.id, s.id)).run();
+    // Reliability is about suppliers keeping their word; a customer skipping a meal is not a failure.
+    if (contact.role === "supplier") {
+      const score = Math.min(1, Math.max(0, contact.reliabilityScore + RELIABILITY_DELTA[result.status]));
+      tx.update(suppliers).set({ reliabilityScore: Math.round(score * 100) / 100 }).where(eq(suppliers.id, contact.id)).run();
+    }
   });
   return result;
 }

@@ -6,32 +6,31 @@ import { activeProvider, LlmUnavailableError, structured } from "./llm";
 
 const ExtractionSchema = z.object({
   status: z.enum(["dispatched", "confirmed", "delayed", "unclear", "no_answer"]),
-  promisedDate: z.string().nullable().describe("ISO yyyy-mm-dd when the FULL order will be dispatched/delivered; null if no clear date."),
+  promisedDate: z.string().nullable().describe("ISO yyyy-mm-dd: when the FULL order will be dispatched/delivered, or the confirmed / new date for a customer or patient; null if no clear date."),
   quantityReady: z.number().int().nullable().describe("Pieces/units that can go earlier as a partial shipment, if offered."),
-  reason: z.string().nullable().describe("Short English reason for any delay or uncertainty, e.g. 'Raw material (steel) arrived late'."),
-  confidence: z.number().describe("0-1. How clearly the supplier committed. Vague answers ('dekhte hain', 'jaldi', 'ho jayega') are < 0.5."),
-  quote: z.string().nullable().describe("The supplier's key sentence, verbatim in the original language."),
-  needsHuman: z.boolean().describe("True if the supplier asked to talk to a person or refused to talk to the assistant."),
+  reason: z.string().nullable().describe("Short English reason for any delay or uncertainty, or a change a customer asked for, e.g. 'Raw material (steel) arrived late', 'Increase to 15 tiffins'."),
+  confidence: z.number().describe("0-1. How clearly they committed. Vague answers ('dekhte hain', 'jaldi', 'ho jayega') are < 0.5."),
+  quote: z.string().nullable().describe("Their key sentence, verbatim in the original language."),
+  needsHuman: z.boolean().describe("True if they asked to talk to a person, refused to talk to the assistant, or (patients) mentioned a worrying symptom."),
 });
 
-const SYSTEM = `You read transcripts of short phone calls between a buyer's AI assistant and an Indian supplier about purchase orders.
-Supplier speech may be in Hindi, Tamil, Gujarati, Punjabi, Marathi, Bengali or English, often code-mixed, and may contain speech-to-text errors.
+const system = (contactNoun: string, guide: string) => `You read transcripts of short phone calls between a small Indian business's AI assistant and a ${contactNoun.toLowerCase()}.
+The ${contactNoun.toLowerCase()}'s speech may be in Hindi, Tamil, Gujarati, Punjabi, Marathi, Bengali or English, often code-mixed, and may contain speech-to-text errors.
+In the transcript the other person is labelled "Contact".
 
-Decide the outcome for the order(s) discussed:
-- dispatched: the goods have already left.
-- confirmed: the supplier committed to a specific date that is on or before the due date.
-- delayed: the committed date is after the due date, or the supplier said it is late.
-- unclear: no firm date, vague promises ("dekhte hain", "jaldi", "ho jayega", "பார்க்கலாம்"), or the supplier asked for a human.
-- no_answer: the supplier never spoke.
+Decide the outcome for the item(s) discussed:
+${guide}
 
 Rules:
-- A wrong "confirmed" is worse than "unclear": the buyer stops chasing. When in doubt, choose unclear with low confidence.
-- Resolve relative dates ("kal", "parson", "Thursday", "4 din mein", "நேற்று") against today's date.
-- If a partial shipment is offered, put the partial quantity in quantityReady and the date for the FULL order in promisedDate.`;
+- A wrong "confirmed" is worse than "unclear": the business stops following up. When in doubt, choose unclear with low confidence.
+- Resolve relative dates ("kal", "parson", "Thursday", "4 din mein", "நேற்று") against today's date.`;
 
 export type ExtractContext = {
   orders: Pick<Order, "poNumber" | "item" | "quantity" | "unit" | "dueDate">[];
   transcript: CallTurn[];
+  /** Outcome rules for this kind of call (from lib/business.ts). */
+  guide: string;
+  contactNoun: string;
 };
 
 export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction): Promise<{ result: CallExtraction; source: string }> {
@@ -46,14 +45,14 @@ export async function extractOutcome(ctx: ExtractContext, fallback: () => CallEx
       const today = todayISO();
       const raw = await structured({
         schema: ExtractionSchema,
-        system: SYSTEM,
+        system: system(ctx.contactNoun, ctx.guide),
         user: [
           `Today is ${today}.`,
-          `Orders on this call:`,
+          `Items on this call:`,
           ...ctx.orders.map((o) => `- ${o.poNumber}: ${o.quantity} ${o.unit} ${o.item}, due ${o.dueDate}`),
           ``,
           `Transcript:`,
-          ...ctx.transcript.map((t) => `${t.speaker === "agent" ? "Assistant" : "Supplier"}: ${t.text}`),
+          ...ctx.transcript.map((t) => `${t.speaker === "agent" ? "Assistant" : "Contact"}: ${t.text}`),
         ].join("\n"),
       });
       return { result: applySafetyRules(raw, ctx), source: provider };

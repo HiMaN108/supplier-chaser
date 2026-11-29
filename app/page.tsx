@@ -44,7 +44,40 @@ const FEATURES = [
   { t: "Reliability score", d: "Every call nudges a supplier’s score, so you can see who actually keeps promised dates.", e: "📈" },
 ];
 
-const WHO = ["Auto components · Pune", "Castings · Chennai", "Garments · Tiruppur", "Fasteners · Ludhiana", "Pharma packaging · Ahmedabad", "Iron works · Howrah"];
+const WHO = ["Auto components · Pune", "Tiffin kitchens · Pune", "Castings · Chennai", "Clinics & pharmacies · Kolkata", "Garments · Tiruppur", "Fasteners · Ludhiana", "Pharma packaging · Ahmedabad", "Iron works · Howrah"];
+
+const VERTICALS = [
+  {
+    id: "auto",
+    emoji: "🏭",
+    title: "Factory purchase desk",
+    calls: "suppliers",
+    ai: "PO 4521 ka maal dispatch hua?",
+    reply: "Steel late aaya, 300 piece parson bhej dunga.",
+    result: "→ Delayed, 300 pcs early, reason noted. Owner hears it in the summary.",
+    tone: "bg-lav",
+  },
+  {
+    id: "tiffin",
+    emoji: "🍱",
+    title: "Tiffin service",
+    calls: "vendors and customers",
+    ai: "Kal ke 2 veg tiffin confirm kar doon?",
+    reply: "Haan, bas ek mein kam teekha.",
+    result: "→ Confirmed with a kitchen note. Gas and sabzi vendors chased before 6 am.",
+    tone: "bg-peach",
+  },
+  {
+    id: "clinic",
+    emoji: "🏥",
+    title: "Clinic & pharmacy",
+    calls: "distributors and patients",
+    ai: "Kal 11:30 ka appointment hai, aa payenge?",
+    reply: "Us din nahi, Shukravar ko aa sakta hoon.",
+    result: "→ Rescheduled. A patient who mentions chest pain gets a human call back, at once.",
+    tone: "bg-mint",
+  },
+] as const;
 
 export default function Landing() {
   return (
@@ -180,6 +213,36 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* ---------- Many businesses ---------- */}
+      <section className="mx-auto max-w-7xl px-5 pt-24 lg:px-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mute">Not just factories</p>
+        <h2 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-[-0.03em] sm:text-5xl">
+          One voice agent. <span className="font-serif font-normal italic">Every small business.</span>
+        </h2>
+        <p className="mt-4 max-w-2xl text-lg text-ink-2">
+          Any business that runs on “ek baar phone karke pooch lo” can hand those calls over. The demo runs three of them, each calling suppliers on one side and customers on the other.
+        </p>
+        <div className="mt-12 grid gap-5 md:grid-cols-3">
+          {VERTICALS.map((v) => (
+            <Link
+              key={v.id}
+              href={`/dashboard?b=${v.id}`}
+              className={`group flex flex-col rounded-3xl border-2 border-ink p-6 shadow-[6px_6px_0_#1a1a1a] transition hover:-translate-y-1 hover:shadow-[8px_10px_0_#1a1a1a] ${v.tone}`}
+            >
+              <span className="text-4xl" aria-hidden>{v.emoji}</span>
+              <h3 className="mt-4 font-display text-2xl font-bold tracking-tight">{v.title}</h3>
+              <p className="mt-1 text-sm font-semibold text-ink-2">Calls {v.calls}</p>
+              <div className="mt-5 space-y-2 text-sm">
+                <p className="rounded-2xl rounded-bl-sm border-2 border-ink bg-white px-3 py-2">🤖 {v.ai}</p>
+                <p className="ml-6 rounded-2xl rounded-br-sm border-2 border-ink bg-night px-3 py-2 text-white">{v.reply}</p>
+              </div>
+              <p className="mt-5 text-sm text-ink-2">{v.result}</p>
+              <span className="mt-auto pt-5 text-sm font-bold group-hover:underline">Open this business →</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* ---------- Who ---------- */}
       <section className="mx-auto max-w-7xl px-5 py-24 text-center lg:px-8">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mute">Made for</p>
@@ -187,7 +250,7 @@ export default function Landing() {
           The 63 million MSMEs <span className="font-serif font-normal italic">that keep India running.</span>
         </h2>
         <p className="mx-auto mt-4 max-w-2xl text-lg text-ink-2">
-          Starting with purchase executives and owners of small manufacturers, whose suppliers speak Hindi, Tamil, Gujarati, Punjabi or Bengali and will never log into a portal.
+          Starting with factory purchase desks, tiffin kitchens and neighbourhood clinics, whose suppliers, customers and patients speak Hindi, Tamil, Gujarati, Punjabi, Marathi or Bengali and will never log into a portal.
         </p>
         <ul className="mt-10 flex flex-wrap justify-center gap-3">
           {WHO.map((w, i) => (

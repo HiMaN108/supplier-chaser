@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoice } from "@/hooks/useVoice";
 import type { Language } from "@/lib/db/schema";
 import { LANGUAGE_CHIPS, LANGUAGE_NAMES, type LanguageChoice } from "@/lib/voice/languages";
+import { BUSINESS_IDS, BUSINESSES, roleConfig, rolesOf, type BusinessId, type ContactRole } from "@/lib/business";
 
-// The supplier's side of a live call. Open /supplier on a phone, pick the
-// supplier, tap "Go online". When the buyer starts a chase, this phone rings and
+// The other side of a live call. Open /supplier on a phone, pick who this
+// phone belongs to (a supplier, a tiffin customer, a patient...), tap "Go online". When the buyer starts a chase, this phone rings and
 // the assistant talks to whoever answers, by voice.
 
-type SupplierInfo = { id: number; name: string; contactPerson: string; language: Language };
+type SupplierInfo = { id: number; name: string; contactPerson: string; language: Language; business: BusinessId; role: ContactRole };
 type Ringing = { callId: number; from: string; poNumbers: string[] };
 type Bubble = { speaker: "agent" | "supplier"; text: string };
 type Screen = "setup" | "idle" | "ringing" | "call" | "ended";
@@ -232,7 +233,7 @@ export function SupplierPhone() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col bg-night px-4 py-6 text-white">
       <header className="mb-6 text-center">
-        <p className="text-xs uppercase tracking-widest text-white/55">Supplier phone</p>
+        <p className="text-xs uppercase tracking-widest text-white/55">{supplier ? `${roleConfig(supplier.business, supplier.role).contact.en} phone` : "Phone"}</p>
         <p className="font-display text-xl font-bold">{supplier ? supplier.name : "…"}</p>
         {supplier && (
           <p className="text-sm text-white/55">
@@ -254,14 +255,24 @@ export function SupplierPhone() {
             onChange={(e) => setSupplierId(Number(e.target.value))}
             className="rounded-xl bg-white/10 px-3 py-3 text-base"
           >
-            {suppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({LANGUAGE_NAMES[s.language]})
-              </option>
-            ))}
+            {BUSINESS_IDS.flatMap((b) =>
+              rolesOf(b).map((r) => {
+                const group = suppliers.filter((s) => s.business === b && s.role === r);
+                if (!group.length) return null;
+                return (
+                  <optgroup key={`${b}-${r}`} label={`${BUSINESSES[b].emoji} ${BUSINESSES[b].name} · ${roleConfig(b, r).contacts.en}`}>
+                    {group.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({LANGUAGE_NAMES[s.language]})
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              }),
+            )}
           </select>
           <p className="text-sm text-white/55">
-            When the buyer says &ldquo;chase my suppliers&rdquo;, this phone rings and the AI assistant talks to you. Answer in your own words, like a real call.
+            When the business starts calls from its dashboard, this phone rings and the AI assistant talks to you. Answer in your own words, like a real call.
           </p>
           <button onClick={goOnline} className="mt-auto rounded-full bg-mint py-4 text-lg font-semibold text-ink">
             Go online
@@ -273,9 +284,9 @@ export function SupplierPhone() {
         <section className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
           <span className="h-3 w-3 animate-pulse rounded-full bg-green-400" />
           <p className="text-white/80">Online, waiting for calls</p>
-          <p className="max-w-xs text-sm text-white/40">Keep this screen open. On the buyer screen, say &ldquo;chase all orders due this week&rdquo;.</p>
+          <p className="max-w-xs text-sm text-white/40">Keep this screen open. On the dashboard, open {supplier ? BUSINESSES[supplier.business].name : "the business"} and say &ldquo;{supplier ? roleConfig(supplier.business, supplier.role).example : "chase all orders due this week"}&rdquo;.</p>
           <button onClick={() => setScreen("setup")} className="mt-6 text-sm text-white/55 underline">
-            Change supplier
+            Change who this phone is
           </button>
         </section>
       )}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StatusBadge } from "./StatusBadge";
 import type { OrderWithSupplier } from "@/lib/orders";
+import type { RoleConfig } from "@/lib/business";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 
 function formatDate(iso: string | null) {
@@ -15,8 +16,10 @@ function formatDate(iso: string | null) {
 const PAGE_SIZE = 8;
 
 /** Cards on phones, a table on wide screens, paginated. */
-export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; highlight: Set<number> }) {
+export function OrderList({ orders, highlight, role }: { orders: OrderWithSupplier[]; highlight: Set<number>; role: RoleConfig }) {
   const router = useRouter();
+  const [dueWord, promisedWord] = role.dateColumn.split(" → ");
+  const showQty = role.variant !== "patient"; // an appointment is always one visit
   const [page, setPage] = useState(1);
   const [seenHighlight, setSeenHighlight] = useState(highlight);
 
@@ -48,14 +51,15 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
                     {o.poNumber} · <span className="font-normal text-ink-2">{o.supplier.name}</span>
                   </p>
                   <p className="truncate text-sm text-ink-2">
-                    {o.item} · {o.quantity.toLocaleString("en-IN")} {o.unit}
+                    {o.item}
+                    {showQty && ` · ${o.quantity.toLocaleString("en-IN")} ${o.unit}`}
                   </p>
                 </div>
-                <StatusBadge status={o.status} />
+                <StatusBadge status={o.status} label={role.labels.en[o.status]} />
               </div>
               <div className="mt-2 flex gap-4 text-xs text-mute">
-                <span>Due {formatDate(o.dueDate)}</span>
-                {o.promisedDate && <span>Promised {formatDate(o.promisedDate)}</span>}
+                <span>{dueWord} {formatDate(o.dueDate)}</span>
+                {o.promisedDate && o.promisedDate !== o.dueDate && <span>{promisedWord} {formatDate(o.promisedDate)}</span>}
                 <span>{o.supplier.city}</span>
               </div>
               {o.lastQuote && <p className="mt-1 line-clamp-2 text-xs italic text-mute">“{o.lastQuote}”</p>}
@@ -68,11 +72,11 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
         <table className="w-full text-left text-sm">
           <thead className="border-b-2 border-ink bg-lav text-xs uppercase tracking-wide text-ink">
             <tr>
-              <th className="py-3 pl-4 pr-3 font-semibold">PO</th>
-              <th className="px-3 py-3 font-semibold">Supplier</th>
-              <th className="px-3 py-3 font-semibold">Item</th>
-              <th className="px-3 py-3 text-right font-semibold">Qty</th>
-              <th className="whitespace-nowrap px-3 py-3 font-semibold">Due → Promised</th>
+              <th className="py-3 pl-4 pr-3 font-semibold">{role.refColumn}</th>
+              <th className="px-3 py-3 font-semibold">{role.contact.en}</th>
+              <th className="px-3 py-3 font-semibold">{role.itemColumn}</th>
+              {showQty && <th className="px-3 py-3 text-right font-semibold">Qty</th>}
+              <th className="whitespace-nowrap px-3 py-3 font-semibold">{role.dateColumn}</th>
               <th className="px-3 py-3 font-semibold">Status</th>
             </tr>
           </thead>
@@ -98,9 +102,11 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
                   <p>{o.item}</p>
                   {o.lastQuote && <p className="mt-0.5 line-clamp-1 max-w-xs text-xs italic text-mute">“{o.lastQuote}”</p>}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                  {o.quantity.toLocaleString("en-IN")} <span className="text-mute">{o.unit}</span>
-                </td>
+                {showQty && (
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                    {o.quantity.toLocaleString("en-IN")} <span className="text-mute">{o.unit}</span>
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-3 py-3">
                   {formatDate(o.dueDate)}
                   {o.promisedDate && o.promisedDate !== o.dueDate && (
@@ -108,7 +114,7 @@ export function OrderList({ orders, highlight }: { orders: OrderWithSupplier[]; 
                   )}
                 </td>
                 <td className="py-3 pl-3 pr-4">
-                  <StatusBadge status={o.status} />
+                  <StatusBadge status={o.status} label={role.labels.en[o.status]} />
                 </td>
               </tr>
             ))}
@@ -139,7 +145,7 @@ function pageList(page: number, pages: number): (number | "…")[] {
 function Pagination({ page, pages, from, to, total, onPage }: { page: number; pages: number; from: number; to: number; total: number; onPage: (p: number) => void }) {
   const btn = "flex h-10 min-w-10 items-center justify-center rounded-xl border-2 border-ink px-3 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-30";
   return (
-    <nav aria-label="Purchase order pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <nav aria-label="List pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-mute">
         Showing <b className="text-ink">{from}–{to}</b> of {total}
       </p>

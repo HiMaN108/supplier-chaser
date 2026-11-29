@@ -1,4 +1,5 @@
 import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import type { BusinessId, ContactRole } from "../business";
 
 export const ORDER_STATUSES = [
   "pending",
@@ -23,8 +24,12 @@ export type CallState = (typeof CALL_STATES)[number];
 export const LANGUAGES = ["hi", "ta", "gu", "pa", "mr", "bn", "en"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+// A "supplier" row is any contact the assistant calls: a supplier or vendor,
+// or (role "customer") a tiffin customer or clinic patient.
 export const suppliers = sqliteTable("suppliers", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  business: text("business").$type<BusinessId>().notNull().default("auto"),
+  role: text("role").$type<ContactRole>().notNull().default("supplier"),
   name: text("name").notNull(),
   contactPerson: text("contact_person").notNull(),
   phone: text("phone").notNull(),

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Call, Order, Supplier, Task } from "@/lib/db/schema";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
+import { BUSINESSES, roleConfig } from "@/lib/business";
 
 type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[] };
 
@@ -32,22 +33,25 @@ export function OrderDetail() {
   if (!data) return <p className="p-6 text-center text-mute">Loading…</p>;
   const { order: o, supplier: s, calls, tasks } = data;
   const reliability = Math.round(s.reliabilityScore * 100);
+  const role = roleConfig(s.business, s.role);
+  const [dueWord, promisedWord] = role.dateColumn.split(" → ");
+  const label = (st: Order["status"]) => role.labels.en[st];
 
   return (
     <main className="min-h-dvh pb-12">
       <header className="bg-night text-white lg:rounded-b-[3rem]">
         <div className="mx-auto max-w-6xl px-4 pb-4 pt-4 lg:px-8 lg:pb-6 lg:pt-6">
-          <Link href="/dashboard" className="text-sm text-white/70 hover:text-white">← All orders</Link>
+          <Link href={`/dashboard?b=${s.business}&r=${s.role}`} className="text-sm text-white/70 hover:text-white">← {BUSINESSES[s.business].emoji} {BUSINESSES[s.business].name} · {role.tab}</Link>
           <div className="mt-2 flex items-start justify-between gap-2">
             <div>
               <h1 className="font-display text-2xl font-bold tracking-tight lg:text-4xl">{o.poNumber}</h1>
               <p className="text-white/70">{o.item} · {o.quantity.toLocaleString("en-IN")} {o.unit}</p>
             </div>
-            <StatusBadge status={o.status} />
+            <StatusBadge status={o.status} label={label(o.status)} />
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 text-sm lg:max-w-md">
-            <div className="rounded-lg bg-white/5 px-3 py-2"><p className="text-xs text-mute">Due</p>{fmtDate(o.dueDate)}</div>
-            <div className="rounded-lg bg-white/5 px-3 py-2"><p className="text-xs text-mute">Promised</p>{fmtDate(o.promisedDate)}</div>
+            <div className="rounded-lg bg-white/5 px-3 py-2"><p className="text-xs text-mute">{dueWord}</p>{fmtDate(o.dueDate)}</div>
+            <div className="rounded-lg bg-white/5 px-3 py-2"><p className="text-xs text-mute">{promisedWord}</p>{fmtDate(o.promisedDate)}</div>
           </div>
           {o.delayReason && <p className="mt-2 rounded-lg bg-red-500/20 px-3 py-2 text-sm text-red-200 lg:max-w-md">⚠️ {o.delayReason}</p>}
         </div>
@@ -61,12 +65,14 @@ export function OrderDetail() {
           <p className="text-sm text-ink-2">
             <a href={`tel:${s.phone}`} className="text-blue-700 underline">{s.phone}</a> · speaks {LANGUAGE_NAMES[s.language]}
           </p>
-          <div className="mt-2">
-            <div className="flex justify-between text-xs text-mute"><span>Keeps promised dates</span><span>{reliability}%</span></div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">
-              <div className={`h-full ${reliability >= 80 ? "bg-green-500" : reliability >= 65 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${reliability}%` }} />
+          {s.role === "supplier" && (
+            <div className="mt-2">
+              <div className="flex justify-between text-xs text-mute"><span>Keeps promised dates</span><span>{reliability}%</span></div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">
+                <div className={`h-full ${reliability >= 80 ? "bg-green-500" : reliability >= 65 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${reliability}%` }} />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {tasks.filter((t) => !t.done).length > 0 && (
@@ -87,20 +93,20 @@ export function OrderDetail() {
 
       <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-mute">Call history</h2>
-          {calls.length === 0 && <p className="text-sm text-mute">No calls yet. Ask the assistant to chase this order.</p>}
+          {calls.length === 0 && <p className="text-sm text-mute">No calls yet. Ask the assistant to call {s.contactPerson.split(" ")[0]}.</p>}
           <ol className="space-y-3">
             {calls.map((c) => (
               <li key={c.id} className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-line">
                 <div className="flex items-center justify-between text-xs text-mute">
                   <span>{fmtTime(c.startedAt)} · {c.mode === "real" ? "Live call" : "Simulated call"}</span>
-                  {c.extracted && <StatusBadge status={c.extracted.status} />}
+                  {c.extracted && <StatusBadge status={c.extracted.status} label={label(c.extracted.status)} />}
                 </div>
                 {c.state === "no_answer" && <p className="mt-2 text-sm text-mute">Rang out, no answer.</p>}
                 <ul className="mt-2 space-y-1.5">
                   {c.transcript.map((t, i) => (
                     <li key={i} className="text-sm">
                       <span className={`mr-1 text-[10px] font-bold uppercase ${t.speaker === "agent" ? "text-cobalt" : "text-forest"}`}>
-                        {t.speaker === "agent" ? "AI" : "Supplier"}
+                        {t.speaker === "agent" ? "AI" : role.contact.en}
                       </span>
                       {t.text}
                       {t.textEn && t.textEn !== t.text && <span className="block text-xs text-mute">{t.textEn}</span>}
@@ -109,7 +115,8 @@ export function OrderDetail() {
                 </ul>
                 {c.extracted && (
                   <p className="mt-2 rounded-lg bg-cream-2 px-2.5 py-1.5 text-xs text-ink-2">
-                    Extracted: {c.extracted.status}
+                    Extracted: {label(c.extracted.status)}
+                    {c.extracted.reason && ` · ${c.extracted.reason}`}
                     {c.extracted.promisedDate && ` · ${fmtDate(c.extracted.promisedDate)}`}
                     {c.extracted.quantityReady && ` · ${c.extracted.quantityReady} early`}
                     {` · confidence ${Math.round(c.extracted.confidence * 100)}%`}

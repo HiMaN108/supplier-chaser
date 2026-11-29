@@ -3,12 +3,13 @@ import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { calls, orders, suppliers, type Language, type OrderStatus } from "../db/schema";
 import { diffDays, formatDate } from "../dates";
+import { roleConfig, type BusinessId, type ContactRole } from "../business";
 
 export type BatchCall = {
   id: number;
   state: string;
   mode: "real" | "simulated";
-  supplier: { id: number; name: string; city: string; language: Language; reliabilityScore: number };
+  supplier: { id: number; name: string; city: string; language: Language; reliabilityScore: number; business: BusinessId; role: ContactRole };
   poNumbers: string[];
   transcript: { speaker: "agent" | "supplier"; text: string; textEn?: string; at: string }[];
   extracted: { status: OrderStatus; promisedDate: string | null; quantityReady: number | null; reason: string | null; confidence: number; quote: string | null; needsHuman: boolean } | null;
@@ -28,7 +29,7 @@ export function getBatchCalls(batchId: string): BatchCall[] {
       id: c.id,
       state: c.state,
       mode: c.mode,
-      supplier: { id: s.id, name: s.name, city: s.city, language: s.language, reliabilityScore: s.reliabilityScore },
+      supplier: { id: s.id, name: s.name, city: s.city, language: s.language, reliabilityScore: s.reliabilityScore, business: s.business, role: s.role },
       poNumbers: c.orderIds.map((id) => pos.get(id) ?? `#${id}`),
       transcript: c.transcript,
       extracted: c.extracted ?? null,
@@ -63,15 +64,20 @@ export function batchSummary(batchId: string, language: Language) {
   const humans = list.filter((c) => c.extracted?.needsHuman).map((c) => c.supplier.name);
 
   const hi = language === "hi" || language === "mr";
-  const parts: string[] = [];
+  const first = batchOrders[0]?.suppliers;
+  const role = roleConfig(first?.business ?? "auto", first?.role ?? "supplier");
+  const words = role.labels[hi ? "hi" : "en"];
+  const keys: OrderStatus[] = ["dispatched", "confirmed", "delayed", "unclear", "no_answer"];
+  const tally = keys.filter((k) => counts[k] > 0 || k === "confirmed").map((k) => `${counts[k]} ${words[k].toLowerCase()}`).join(", ");
+  const parts: string[] = [hi ? `${tally}।` : `${tally}.`];
+  // Customers who skip or reschedule aren't "late"; only call out supplier delays.
+  const showWorst = worst && role.variant === "supply";
   if (hi) {
-    parts.push(`${counts.dispatched} डिस्पैच, ${counts.confirmed} कन्फ़र्म, ${counts.delayed} लेट, ${counts.unclear} अस्पष्ट, ${counts.no_answer} ने फ़ोन नहीं उठाया।`);
-    if (worst) parts.push(`${worst.r.suppliers.name} का ${worst.r.orders.poNumber} ${worst.late} दिन लेट है, अब ${formatDate(worst.r.orders.promisedDate)} को आएगा${worst.r.orders.delayReason ? ` — कारण: ${worst.r.orders.delayReason}` : ""}।`);
-    if (humans.length) parts.push(`${humans.join(", ")} आपसे सीधे बात करना चाहते हैं।`);
+    if (showWorst) parts.push(`${worst.r.suppliers.name} का ${worst.r.orders.poNumber} ${worst.late} दिन लेट है, अब ${formatDate(worst.r.orders.promisedDate)} को आएगा${worst.r.orders.delayReason ? ` — कारण: ${worst.r.orders.delayReason}` : ""}।`);
+    if (humans.length) parts.push(`${humans.join(", ")} से तुरंत बात करनी है।`);
   } else {
-    parts.push(`${counts.dispatched} dispatched, ${counts.confirmed} confirmed, ${counts.delayed} delayed, ${counts.unclear} unclear, ${counts.no_answer} didn't answer.`);
-    if (worst) parts.push(`${worst.r.suppliers.name}'s ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
-    if (humans.length) parts.push(`${humans.join(", ")} want${humans.length === 1 ? "s" : ""} to speak to you directly.`);
+    if (showWorst) parts.push(`${worst.r.suppliers.name}'s ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
+    if (humans.length) parts.push(`${humans.join(", ")} need${humans.length === 1 ? "s" : ""} a call back from you.`);
   }
 
   return { done, total: list.length, finished: finished.length, counts, say: parts.join(" ") };

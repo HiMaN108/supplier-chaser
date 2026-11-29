@@ -12,6 +12,22 @@ import { matchesFilter, matchesQuery, type OrderFilter } from "@/lib/order-filte
 import type { OrderWithSupplier, Summary } from "@/lib/orders";
 import type { ProviderStatus } from "@/lib/providers";
 import type { Language } from "@/lib/db/schema";
+import { BUSINESS_IDS, BUSINESSES, DEFAULT_BUSINESS, isBusinessId, isContactRole, roleConfig, rolesOf, type BusinessId, type ContactRole } from "@/lib/business";
+
+const SCOPE_KEY = "dashboard-scope";
+
+/** Business from ?b= (shareable demo links), else the last one used. */
+function savedScope(): { business: BusinessId; role: ContactRole } {
+  try {
+    const url = new URLSearchParams(window.location.search);
+    const saved = JSON.parse(localStorage.getItem(SCOPE_KEY) ?? "{}");
+    const business = isBusinessId(url.get("b")) ? (url.get("b") as BusinessId) : isBusinessId(saved.business) ? saved.business : DEFAULT_BUSINESS;
+    const r = url.get("r") ?? saved.role;
+    return { business, role: isContactRole(r) && rolesOf(business).includes(r) ? r : "supplier" };
+  } catch {
+    return { business: DEFAULT_BUSINESS, role: "supplier" };
+  }
+}
 
 export default function Home() {
   const [orders, setOrders] = useState<OrderWithSupplier[]>([]);
@@ -20,32 +36,61 @@ export default function Home() {
   const [highlight, setHighlight] = useState<Set<number>>(new Set());
   const [batch, setBatch] = useState<{ id: string; language: Language } | null>(null);
   const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
+  const [scope, setScope] = useState<{ business: BusinessId; role: ContactRole } | null>(null);
+  const [filter, setFilter] = useState<OrderFilter>("all");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
+    // The URL and localStorage only exist after mount (the page is prerendered).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setScope(savedScope());
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((d) => setProviders(d.providers))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!scope) return;
+    try {
+      localStorage.setItem(SCOPE_KEY, JSON.stringify(scope));
+    } catch {}
     let alive = true;
     const load = () =>
-      fetch("/api/orders", { cache: "no-store" })
+      fetch(`/api/orders?business=${scope.business}&role=${scope.role}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((data) => {
-          if (!alive) return;
+          // Ignore a slow answer for a tab we already left.
+          if (!alive || data.business !== scope.business || data.role !== scope.role) return;
           setOrders(data.orders);
           setSummary(data.summary);
         })
         .catch(() => {});
     load();
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then((d) => alive && setProviders(d.providers))
-      .catch(() => {});
     const t = setInterval(load, 3000);
     return () => {
       alive = false;
       clearInterval(t);
     };
-  }, []);
+  }, [scope]);
 
-  const [filter, setFilter] = useState<OrderFilter>("all");
-  const [query, setQuery] = useState("");
+  const business = BUSINESSES[scope?.business ?? DEFAULT_BUSINESS];
+  const role = roleConfig(business.id, scope?.role ?? "supplier");
+  const roles = rolesOf(business.id);
+
+  const switchTo = useCallback((next: { business: BusinessId; role: ContactRole }, keepBatch = false) => {
+    setScope((cur) => (cur && cur.business === next.business && cur.role === next.role ? cur : next));
+    setOrders([]);
+    setSummary(null);
+    setFilter("all");
+    setQuery("");
+    setHighlight(new Set());
+    if (!keepBatch) setBatch(null);
+  }, []);
+  const pickBusiness = (b: BusinessId) => b !== business.id && switchTo({ business: b, role: "supplier" });
+  const pickRole = (r: ContactRole) => scope && r !== scope.role && switchTo({ business: business.id, role: r }, true);
+  // The assistant routed a command to the other tab ("call the patients").
+  const onRole = useCallback((r: ContactRole) => setScope((cur) => (cur ? { ...cur, role: r } : cur)), []);
 
   // Counts per chip reflect the search, so you can see where matches are.
   const searched = useMemo(() => orders.filter((o) => matchesQuery(o, query)), [orders, query]);
@@ -75,7 +120,7 @@ export default function Home() {
           <Logo />
           <nav className="flex items-center gap-2 sm:gap-5">
             <Link href="/vision" className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-white/60 hover:text-white md:block">Vision</Link>
-            <Link href="/supplier" className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-white/60 hover:text-white md:block">Supplier phone</Link>
+            <Link href="/supplier" className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-white/60 hover:text-white md:block">Live phone</Link>
             <ProviderChip providers={providers} />
           </nav>
         </div>
@@ -85,23 +130,24 @@ export default function Home() {
         <div className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block lg:rounded-b-[3rem]">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_0%,rgba(3,79,70,0.9),transparent_60%)]" />
         </div>
-        <div className="relative mx-auto max-w-7xl px-4 pb-4 pt-2 lg:px-8 lg:pb-10 lg:pt-6">
-          <div className="hidden items-end justify-between gap-4 lg:flex">
+        <div className="relative mx-auto max-w-7xl px-4 pb-4 pt-3 lg:px-8 lg:pb-10 lg:pt-6">
+          <BusinessSwitcher current={business.id} onPick={pickBusiness} />
+          <div className="mt-4 hidden items-end justify-between gap-4 lg:mt-7 lg:flex">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/40">ABC Auto Parts · Purchase desk</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/40">{business.name} · {business.desk}</p>
               <h1 className="mt-2 font-display text-4xl font-bold tracking-[-0.03em]">
-                Good to see you. <span className="font-serif font-normal italic text-lav">Who are we chasing today?</span>
+                Good to see you. <span className="font-serif font-normal italic text-lav">{business.greeting}</span>
               </h1>
             </div>
-            <Sticker tone="lime" rotate={3}>🎙️ try: “chase all orders due this week”</Sticker>
+            <Sticker tone="lime" rotate={3}>🎙️ try: “{role.example}”</Sticker>
           </div>
-          <h1 className="text-sm text-white/60 lg:hidden">ABC Auto Parts · Purchase desk</h1>
+          <h1 className="mt-3 text-sm text-white/60 lg:hidden">{business.name} · {business.desk}</h1>
 
           {summary && (
             <div className="mt-3 grid grid-cols-4 gap-2 text-center lg:mt-8 lg:gap-4 lg:text-left">
               <Stat label="Open" value={summary.open} active={filter === "open"} onClick={() => pickStat("open")} />
               <Stat label="Due 7d" longLabel="Due in 7 days, unconfirmed" value={summary.dueThisWeekUnconfirmed} tone="amber" active={filter === "due7"} onClick={() => pickStat("due7")} />
-              <Stat label="Delayed" value={summary.byStatus.delayed} tone="red" active={filter === "delayed"} onClick={() => pickStat("delayed")} />
+              <Stat label={role.labels.en.delayed} value={summary.byStatus.delayed} tone="red" active={filter === "delayed"} onClick={() => pickStat("delayed")} />
               <Stat label="At risk" longLabel="At risk of missing due date" value={summary.atRisk} tone="red" active={filter === "at_risk"} onClick={() => pickStat("at_risk")} />
             </div>
           )}
@@ -113,19 +159,38 @@ export default function Home() {
           {batch && <CallBoard key={batch.id} batchId={batch.id} language={batch.language} onDone={onBatchDone} />}
 
           <section className="px-4 pt-4 lg:px-0 lg:pt-0">
+            {roles.length > 1 && scope && (
+              <div className="mb-4 inline-flex rounded-2xl border-2 border-ink bg-white p-1 shadow-[3px_3px_0_#1a1a1a]" role="tablist" aria-label="Who to call">
+                {roles.map((r) => {
+                  const cfg = roleConfig(business.id, r);
+                  const on = r === scope.role;
+                  return (
+                    <button
+                      key={r}
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => pickRole(r)}
+                      className={`flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition ${on ? "bg-ink text-cream" : "text-ink-2 hover:bg-cream-2"}`}
+                    >
+                      <span aria-hidden>{cfg.emoji}</span> {cfg.tab}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">Purchase orders</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">{role.items.many}</h2>
               <span className="text-xs text-mute">
-                {shown.length === orders.length ? `${orders.length} orders` : `${shown.length} of ${orders.length} orders`}
+                {shown.length === orders.length ? `${orders.length} ${role.items.many}` : `${shown.length} of ${orders.length} ${role.items.many}`}
               </span>
             </div>
-            <OrderToolbar query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} counts={counts} />
+            <OrderToolbar query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} counts={counts} labels={role.labels.en} />
             {shown.length > 0 ? (
-              <OrderList key={`${filter}|${query}`} orders={shown} highlight={highlight} />
+              <OrderList key={`${business.id}|${role.variant}|${filter}|${query}`} orders={shown} highlight={highlight} role={role} />
             ) : (
               <div className="rounded-2xl border-2 border-dashed border-line bg-white px-6 py-12 text-center">
                 <p className="text-3xl" aria-hidden>🔍</p>
-                <p className="mt-2 font-display text-lg font-bold">{orders.length ? "No orders match" : "Loading orders…"}</p>
+                <p className="mt-2 font-display text-lg font-bold">{orders.length ? "Nothing matches" : "Loading…"}</p>
                 {orders.length > 0 && <p className="mt-1 text-sm text-mute">Try another word or clear the filters.</p>}
               </div>
             )}
@@ -133,10 +198,37 @@ export default function Home() {
         </div>
 
         <aside className="lg:sticky lg:top-24">
-          <VoiceAssistant sarvam={Boolean(providers?.sarvam)} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
+          <VoiceAssistant sarvam={Boolean(providers?.sarvam)} business={business.id} role={scope?.role ?? "supplier"} onRole={onRole} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
         </aside>
       </div>
     </main>
+  );
+}
+
+function BusinessSwitcher({ current, onPick }: { current: BusinessId; onPick: (b: BusinessId) => void }) {
+  return (
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0" role="group" aria-label="Switch business">
+      {BUSINESS_IDS.map((id) => {
+        const b = BUSINESSES[id];
+        const on = id === current;
+        return (
+          <button
+            key={id}
+            onClick={() => onPick(id)}
+            aria-pressed={on}
+            className={`flex shrink-0 items-center gap-2.5 rounded-2xl border-2 px-3 py-2 text-left transition lg:px-4 ${
+              on ? "border-ink bg-cream text-ink shadow-[3px_3px_0_#c9f26b]" : "border-white/15 bg-white/5 text-white hover:border-white/40"
+            }`}
+          >
+            <span className="text-xl" aria-hidden>{b.emoji}</span>
+            <span>
+              <span className="block whitespace-nowrap text-sm font-bold leading-tight">{b.name}</span>
+              <span className={`block whitespace-nowrap text-[11px] ${on ? "text-ink-2" : "text-white/50"}`}>{b.kind}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

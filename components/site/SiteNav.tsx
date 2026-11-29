@@ -8,7 +8,7 @@ import { Logo } from "./Logo";
 const LINKS = [
   { href: "/#how", label: "How it works" },
   { href: "/vision", label: "Vision" },
-  { href: "/supplier", label: "Supplier phone" },
+  { href: "/supplier", label: "Live phone" },
 ];
 
 /** Top bar for the marketing pages; sits on the dark hero. */

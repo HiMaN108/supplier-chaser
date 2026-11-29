@@ -5,6 +5,7 @@ import type { BatchCall } from "@/lib/calls/summary";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 import { playTranscript } from "@/lib/voice/playback";
 import { StatusBadge } from "./StatusBadge";
+import { roleConfig } from "@/lib/business";
 
 function formatDate(iso: string | null) {
   if (!iso) return null;
@@ -27,6 +28,7 @@ export function CallCard({ call }: { call: BatchCall }) {
   const live = call.state === "dialling" || call.state === "talking";
   const turns = open ? call.transcript : call.transcript.slice(-2);
   const e = call.extracted;
+  const role = roleConfig(call.supplier.business, call.supplier.role);
 
   useEffect(() => () => stopRef.current?.(), []);
 
@@ -56,7 +58,7 @@ export function CallCard({ call }: { call: BatchCall }) {
           </p>
         </div>
         {e ? (
-          <StatusBadge status={e.status} />
+          <StatusBadge status={e.status} label={role.labels.en[e.status]} />
         ) : (
           <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${live ? "bg-peach/30 text-ink" : "bg-cream-2 text-mute"}`}>
             {live && <span className="h-2 w-2 animate-pulse rounded-full bg-cobalt" />}
@@ -73,7 +75,7 @@ export function CallCard({ call }: { call: BatchCall }) {
             return (
               <li key={idx} className={`text-sm ${playing === idx ? "rounded bg-yellow-50" : ""}`}>
                 <span className={`mr-1 text-[10px] font-bold uppercase ${t.speaker === "agent" ? "text-cobalt" : "text-forest"}`}>
-                  {t.speaker === "agent" ? "AI" : "Supplier"}
+                  {t.speaker === "agent" ? "AI" : role.contact.en}
                 </span>
                 <span className="text-ink">{t.text}</span>
                 {t.textEn && t.textEn !== t.text && <span className="block text-xs text-mute">{t.textEn}</span>}
@@ -88,7 +90,7 @@ export function CallCard({ call }: { call: BatchCall }) {
           {formatDate(e.promisedDate) && <span>📅 {formatDate(e.promisedDate)}</span>}
           {e.quantityReady && <span>📦 {e.quantityReady} ready early</span>}
           {e.reason && <span>⚠️ {e.reason}</span>}
-          {e.needsHuman && <span className="font-semibold text-red-600">📞 Wants a person</span>}
+          {e.needsHuman && <span className="font-semibold text-red-600">📞 Call back now</span>}
           {e.status !== "no_answer" && <span className="ml-auto">confidence {Math.round(e.confidence * 100)}%</span>}
         </div>
       )}

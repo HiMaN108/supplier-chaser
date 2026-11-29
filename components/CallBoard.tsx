@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BatchCall } from "@/lib/calls/summary";
 import type { Language } from "@/lib/db/schema";
 import { CallCard } from "./CallCard";
+import { roleConfig } from "@/lib/business";
 
 const FINISHED = new Set(["done", "no_answer", "failed"]);
 
@@ -49,11 +50,12 @@ export function CallBoard({
   }, [batchId, language, onDone]);
 
   const finished = calls.filter((c) => FINISHED.has(c.state)).length;
+  const who = calls[0] ? roleConfig(calls[0].supplier.business, calls[0].supplier.role).contact.en : "Supplier";
 
   return (
     <section className="px-4 pt-4 lg:mb-8 lg:px-0 lg:pt-0">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">Supplier calls</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">{who} calls</h2>
         <span className="text-sm text-mute">
           {finished}/{calls.length} done
         </span>

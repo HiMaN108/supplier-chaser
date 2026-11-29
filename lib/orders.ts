@@ -1,20 +1,25 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "./db/client";
 import { orders, suppliers, type Order, type OrderStatus, type Supplier } from "./db/schema";
 import { todayISO } from "./dates";
 import { isAtRisk, isDueSoonUnconfirmed, OPEN_STATUSES } from "./order-filters";
+import type { BusinessId, ContactRole } from "./business";
 
 export { isAtRisk };
 
 export type OrderWithSupplier = Order & { supplier: Supplier };
 
-export function listOrders(): OrderWithSupplier[] {
+export type Scope = { business: BusinessId; role: ContactRole };
+
+/** Orders (or bookings) for one business and one side of it, soonest first. */
+export function listOrders(scope?: Scope): OrderWithSupplier[] {
   const db = getDb();
   const rows = db
     .select()
     .from(orders)
     .innerJoin(suppliers, eq(orders.supplierId, suppliers.id))
+    .where(scope ? and(eq(suppliers.business, scope.business), eq(suppliers.role, scope.role)) : undefined)
     .orderBy(asc(orders.dueDate))
     .all();
   return rows.map((r) => ({ ...r.orders, supplier: r.suppliers }));

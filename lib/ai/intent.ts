@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { LANGUAGES, ORDER_STATUSES } from "../db/schema";
+import { BUSINESSES, CONTACT_ROLES, rolesOf, type BusinessId } from "../business";
 import { todayISO } from "../dates";
 import { activeProvider, LlmUnavailableError, structured } from "./llm";
 import { ruleBasedIntent } from "./rule-intent";
@@ -28,7 +29,11 @@ export const IntentSchema = z.object({
     .array(z.enum(ORDER_STATUSES))
     .nullable()
     .describe("Order statuses to include. 'not confirmed' = pending, unclear, no_answer. null if not mentioned."),
-  supplierName: z.string().nullable().describe("Supplier or contact name as spoken, e.g. 'Sharma'. null if none."),
+  supplierName: z.string().nullable().describe("Supplier, customer or patient name as spoken, e.g. 'Sharma'. null if none."),
+  audience: z
+    .enum(CONTACT_ROLES)
+    .nullable()
+    .describe("Who to deal with: 'supplier' (suppliers, vendors, distributors, stock) or 'customer' (customers, tiffin subscribers, patients, appointments). null if not said."),
   poNumbers: z.array(z.string()).describe("PO numbers mentioned, normalised like 'PO-4521'. Empty if none."),
   reportBy: z.string().nullable().describe("When the buyer wants the summary, as HH:MM 24h, e.g. '12:00' for 'dopahar tak'. null if not said."),
   lateThresholdDays: z.number().int().nullable().describe("Flag orders late by more than N days, if mentioned."),
@@ -38,12 +43,12 @@ export const IntentSchema = z.object({
 
 export type Intent = z.infer<typeof IntentSchema>;
 
-const SYSTEM = `You understand short spoken commands from purchase executives at small Indian manufacturers.
-They talk to "Supplier Chaser", an assistant that phones their suppliers about purchase orders (POs).
+const SYSTEM = `You understand short spoken commands from staff at small Indian businesses (a factory purchase desk, a tiffin service, a clinic with a pharmacy).
+They talk to "Supplier Chaser", an assistant that phones their suppliers about orders, and their customers or patients about bookings and appointments.
 Speech is often code-mixed (Hinglish, Tanglish), transcribed by speech-to-text, and may contain errors.
 
 Map the command to one intent:
-- chase_orders: call suppliers about orders ("is hafte due orders ke suppliers ko call karo", "follow up on pending POs").
+- chase_orders: call contacts about orders or bookings ("is hafte due orders ke suppliers ko call karo", "kal ke tiffin customers ko confirm karo", "patients ko appointment ke liye call karo").
 - recall_supplier: call one named supplier again ("Sharma ko dobara call karo").
 - list_risky: which orders are late or at risk ("kaunse orders risk mein hain?").
 - order_status: status of a specific PO or supplier ("PO 4521 ka status?").
@@ -60,7 +65,7 @@ Rules:
 - If a field is not mentioned, use null (or [] for poNumbers). Never invent supplier names.
 - Lower confidence when the transcript looks garbled.`;
 
-export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean } = {}): Promise<{
+export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId } = {}): Promise<{
   intent: Intent;
   source: "gemini" | "claude" | "rules";
 }> {
@@ -77,7 +82,11 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     const intent = await structured({
       schema: IntentSchema,
       system: SYSTEM,
-      user: `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}\nCommand: "${text}"`,
+      user: [
+        `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}`,
+        opts.business ? businessLine(opts.business) : "",
+        `Command: "${text}"`,
+      ].filter(Boolean).join("\n"),
     });
     return { intent, source: provider };
   } catch (err) {
@@ -85,4 +94,10 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     else console.error(`[intent] ${provider} failed, using rules:`, err);
     return { intent: quick, source: "rules" };
   }
+}
+
+function businessLine(id: BusinessId): string {
+  const b = BUSINESSES[id];
+  const sides = rolesOf(id).map((r) => `${r}: "${b.roles[r]!.contacts.en}"`).join(", ");
+  return `Business: ${b.name} (${b.kind}). Contact groups: ${sides}.`;
 }

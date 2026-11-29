@@ -8,7 +8,7 @@ const has = (t: string, words: RegExp) => words.test(t);
 
 const CONFIRM = /\b(haan|haa|han|ha ji|haanji|ji haan|yes|yeah|yep|ok|okay|theek hai|thik hai|shuru|start|chalo|kar do|go ahead|sure|hmm haan)\b|हाँ|हां|शुरू|ठीक/;
 const CANCEL = /\b(ruko|ruk jao|nahi|nahin|na|no|cancel|stop|band karo|mat karo|rehne do|wait)\b|रुको|नहीं|बंद/;
-const CALL = /\b(call|phone|fon|baat karo|follow ?up|chase|poochho|pucho|puchho)\b|कॉल|फोन/;
+const CALL = /\b(call|phone|fon|baat karo|follow ?up|chase|poochho|pucho|puchho|confirm karo|remind)\b|कॉल|फोन/;
 const AGAIN = /\b(dobara|phir se|fir se|again|re-?call|wapas)\b|दोबारा/;
 const RISK = /\b(risk|late|delay|delayed|der|atka|stuck|problem|khatre)\b|देर|रिस्क|लेट/;
 const WHATSAPP = /\b(whatsapp|whats app|watsapp|message|msg)\b|व्हाट्सएप/;
@@ -16,8 +16,10 @@ const SUMMARY = /\b(summary|saransh|update|report|status batao|kya haal|overview
 const STATUS = /\b(status|kahan|kab aayega|kab tak|dispatch hua)\b/;
 const THIS_WEEK = /\b(is hafte|iss hafte|this week|hafte|week)\b|हफ्ते/;
 const TODAY = /\b(aaj|today)\b|आज/;
-const TOMORROW = /\b(kal tak|tomorrow)\b/;
+const TOMORROW = /\b(kal tak|kal ke|kal ka|kal ki|tomorrow)\b/;
 const NOT_CONFIRMED = /\b(confirm nahi|not confirmed|unconfirmed|pending|bina confirm|jawab nahi)\b/;
+const CUSTOMERS = /\b(customers?|grahak|patients?|mareez|marij|appointments?|subscribers?|tiffin wale)\b|ग्राहक|मरीज़|मरीज|অ্যাপয়েন্টমেন্ট|রোগী/;
+const SUPPLIERS = /\b(suppliers?|vendors?|distributors?|stock|medicine|dawai|dawa|sabzi wale|maal)\b|सप्लायर|वेंडर|दवाई/;
 const NOON = /\b(dopahar|noon|12 baje|bara baje)\b|दोपहर/;
 const DEVANAGARI = /[ऀ-ॿ]/;
 const TAMIL = /[஀-௿]/;
@@ -61,6 +63,7 @@ export function ruleBasedIntent(text: string): Intent {
     dueWithinDays: null,
     statuses: null,
     supplierName: name,
+    audience: has(t, CUSTOMERS) ? "customer" : has(t, SUPPLIERS) ? "supplier" : null,
     poNumbers: pos,
     reportBy: has(t, NOON) ? "12:00" : null,
     lateThresholdDays: null,
@@ -94,7 +97,7 @@ export function ruleBasedIntent(text: string): Intent {
       ...base,
       intent: "chase_orders",
       dueWithinDays: has(t, TODAY) ? 0 : has(t, TOMORROW) ? 1 : has(t, THIS_WEEK) ? 7 : null,
-      statuses: has(t, NOT_CONFIRMED) ? ["pending", "unclear", "no_answer"] : null,
+      statuses: has(t, NOT_CONFIRMED) ? ["pending", "unclear", "no_answer"] : has(t, RISK) ? ["delayed", "unclear", "no_answer"] : null,
       confidence: 0.8,
     };
   }

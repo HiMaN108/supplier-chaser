@@ -27,6 +27,18 @@ Open <http://localhost:3000>. **No API keys are needed.** Without keys the app r
 | `/supplier` | Turns a phone into a supplier's line for a live AI call (needs HTTPS, e.g. `cloudflared tunnel --url http://localhost:3000`) |
 | `/vision` | Why we built it, who it helps, targets and roadmap |
 
+### Three businesses, one voice agent
+
+The dashboard has a business switcher. Each business has its own data, call scripts and status words, all defined in `lib/business.ts`.
+
+| Business | Calls | Example |
+|---|---|---|
+| 🏭 ABC Auto Parts (Pune) | Suppliers | "PO 4521 ka maal dispatch hua?" → Delayed, 300 pcs early |
+| 🍱 Annapurna Tiffin Service (Pune) | Vendors (sabzi, gas, dairy) and customers | "Kal ke 2 veg tiffin confirm kar doon?" → Confirmed / Skipping till Friday |
+| 🏥 Sanjeevani Clinic & Pharmacy (Kolkata) | Medicine distributors and patients | "Kal 11:30 ka appointment, aa payenge?" → Rescheduled. A patient who mentions a symptom gets an urgent human call-back and the 108 number; the AI never gives medical advice. |
+
+Open a business directly with `/dashboard?b=tiffin&r=customer` (`b` = `auto` / `tiffin` / `clinic`, `r` = `supplier` / `customer`).
+
 To enable live providers, copy `.env.example` to `.env` and fill in the keys you have:
 
 | Variable | Enables |

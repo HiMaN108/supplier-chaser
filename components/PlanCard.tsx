@@ -1,12 +1,14 @@
 import type { Plan } from "@/lib/assistant";
+import type { RoleConfig } from "@/lib/business";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 
-export function PlanCard({ plan, onStart, onCancel, busy }: { plan: Plan; onStart: () => void; onCancel: () => void; busy: boolean }) {
+export function PlanCard({ plan, role, onStart, onCancel, busy }: { plan: Plan; role: RoleConfig; onStart: () => void; onCancel: () => void; busy: boolean }) {
+  const n = plan.suppliers.length;
   return (
     <div className="rounded-3xl border-2 border-ink bg-night p-4 text-white shadow-[5px_5px_0_#1a1a1a]">
       <p className="text-xs uppercase tracking-wide text-mute">Call plan · {plan.filterLabel}</p>
       <p className="mt-1 text-lg font-bold">
-        {plan.suppliers.length} supplier{plan.suppliers.length === 1 ? "" : "s"} · {plan.orderCount} order{plan.orderCount === 1 ? "" : "s"}
+        {n} {(n === 1 ? role.contact.en : role.contacts.en).toLowerCase()} · {plan.orderCount} {plan.orderCount === 1 ? role.items.one : role.items.many}
         {plan.reportBy && <span className="font-normal text-white/70"> · summary by {plan.reportBy}</span>}
       </p>
       <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto text-sm">

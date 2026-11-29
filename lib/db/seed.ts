@@ -1,14 +1,16 @@
-import { count, sql } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
-import { seedOrders, seedSuppliers } from "./seed-data";
+import { SEED } from "./seed-data";
 import { addDays, todayISO } from "../dates";
 
 type DB = BetterSQLite3Database<typeof schema>;
 
 export function seedIfEmpty(db: DB) {
   const [{ n }] = db.select({ n: count() }).from(schema.suppliers).all();
-  if (n > 0) return;
+  // Databases made before the tiffin and clinic businesses existed are re-seeded once.
+  const [{ m }] = db.select({ m: count() }).from(schema.suppliers).where(eq(schema.suppliers.business, "tiffin")).all();
+  if (n > 0 && m > 0) return;
   resetAndSeed(db);
 }
 
@@ -26,32 +28,26 @@ export function resetAndSeed(db: DB) {
     // Restart ids at 1 so demo links (/orders/1) stay stable across resets.
     tx.run(sql`DELETE FROM sqlite_sequence`);
 
-    const supplierIds = seedSuppliers.map((s, i) => {
-      const phone = i === 0 && demoPhone ? demoPhone : s.phone;
-      const row = tx
-        .insert(schema.suppliers)
-        .values({ ...s, phone })
-        .returning({ id: schema.suppliers.id })
-        .get();
-      return row.id;
+    SEED.forEach(({ orders, ...contact }, i) => {
+      const phone = i === 0 && demoPhone ? demoPhone : contact.phone;
+      const { id } = tx.insert(schema.suppliers).values({ ...contact, phone }).returning({ id: schema.suppliers.id }).get();
+      for (const o of orders) {
+        tx.insert(schema.orders)
+          .values({
+            poNumber: o.ref,
+            supplierId: id,
+            item: o.item,
+            quantity: o.quantity,
+            unit: o.unit,
+            dueDate: addDays(today, o.dueInDays),
+            status: o.status,
+            promisedDate: o.promisedInDays !== undefined ? addDays(today, o.promisedInDays) : null,
+            delayReason: o.delayReason ?? null,
+            lastQuote: o.lastQuote ?? null,
+            updatedAt: now,
+          })
+          .run();
+      }
     });
-
-    for (const o of seedOrders) {
-      tx.insert(schema.orders)
-        .values({
-          poNumber: o.poNumber,
-          supplierId: supplierIds[o.supplierIndex],
-          item: o.item,
-          quantity: o.quantity,
-          unit: o.unit,
-          dueDate: addDays(today, o.dueInDays),
-          status: o.status,
-          promisedDate: o.promisedInDays !== undefined ? addDays(today, o.promisedInDays) : null,
-          delayReason: o.delayReason ?? null,
-          lastQuote: o.lastQuote ?? null,
-          updatedAt: now,
-        })
-        .run();
-    }
   });
 }

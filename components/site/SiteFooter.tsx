@@ -16,7 +16,7 @@ export function SiteFooter() {
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-white/40">Product</p>
           <ul className="space-y-2 text-sm">
             <li><Link href="/dashboard" className="hover:text-white">Live demo</Link></li>
-            <li><Link href="/supplier" className="hover:text-white">Supplier phone</Link></li>
+            <li><Link href="/supplier" className="hover:text-white">Live phone</Link></li>
             <li><Link href="/#how" className="hover:text-white">How it works</Link></li>
           </ul>
         </div>

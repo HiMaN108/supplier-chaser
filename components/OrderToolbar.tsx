@@ -1,6 +1,7 @@
 "use client";
 
 import type { OrderFilter } from "@/lib/order-filters";
+import type { OrderStatus } from "@/lib/db/schema";
 
 export const FILTER_CHIPS: { id: OrderFilter; label: string; dot?: string }[] = [
   { id: "all", label: "All" },
@@ -20,12 +21,15 @@ export function OrderToolbar({
   filter,
   onFilter,
   counts,
+  labels,
 }: {
   query: string;
   onQuery: (q: string) => void;
   filter: OrderFilter;
   onFilter: (f: OrderFilter) => void;
   counts: Record<string, number>;
+  /** Status words for the open tab ("Skipping", "Rescheduled", ...). */
+  labels: Record<OrderStatus, string>;
 }) {
   const active = filter !== "all" || query.trim() !== "";
   // Stat-card-only filters ("Open", "Due 7d") have no chip; show them as a removable tag.
@@ -44,7 +48,7 @@ export function OrderToolbar({
             type="search"
             value={query}
             onChange={(e) => onQuery(e.target.value)}
-            placeholder="Search PO, supplier, item or city…"
+            placeholder="Search by name, number, item or area…"
             className="h-11 w-full rounded-xl border-2 border-ink bg-white pl-10 pr-3 text-sm outline-none transition placeholder:text-mute focus:shadow-[3px_3px_0_#c9a6f2]"
           />
         </label>
@@ -79,7 +83,7 @@ export function OrderToolbar({
               }`}
             >
               {c.dot && <span className={`h-2 w-2 rounded-full ${c.dot}`} aria-hidden />}
-              {c.label}
+              {c.id in labels ? labels[c.id as OrderStatus] : c.label}
               <span className={`rounded-full px-1.5 text-xs ${on ? "bg-white/20" : "bg-cream-2 text-mute"}`}>{counts[c.id] ?? 0}</span>
             </button>
           );

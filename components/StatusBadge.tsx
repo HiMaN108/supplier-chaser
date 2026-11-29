@@ -11,11 +11,12 @@ const STYLES: Record<OrderStatus, { label: string; className: string }> = {
   no_answer: { label: "No answer", className: "bg-gray-200 text-gray-700 ring-gray-400" },
 };
 
-export function StatusBadge({ status }: { status: OrderStatus }) {
+/** `label` overrides the default word (e.g. "Skipping" for a tiffin customer). */
+export function StatusBadge({ status, label }: { status: OrderStatus; label?: string }) {
   const s = STYLES[status];
   return (
     <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${s.className}`}>
-      {s.label}
+      {label ?? s.label}
     </span>
   );
 }
