@@ -1,5 +1,6 @@
 import type { Order, OrderStatus } from "./db/schema";
 import { diffDays, todayISO } from "./dates";
+import type { Trust } from "./trust-rules";
 
 // Pure order rules, shared by the server summary and the dashboard filters
 // so the numbers on the stat cards always match the filtered list.
@@ -8,10 +9,16 @@ export type OrderFilter = "all" | "open" | "due7" | "at_risk" | OrderStatus;
 
 export const OPEN_STATUSES: OrderStatus[] = ["pending", "confirmed", "delayed", "unclear", "no_answer"];
 
-/** Delayed, unclear or unanswered, or past due without dispatch. */
-export function isAtRisk(o: Pick<Order, "status" | "dueDate">, today = todayISO()): boolean {
+type Risky = Pick<Order, "status" | "dueDate"> & { trust?: Pick<Trust, "tier"> | null };
+
+/**
+ * Delayed, unclear or unanswered, past due without dispatch, or "confirmed"
+ * by a supplier whose promises usually slip.
+ */
+export function isAtRisk(o: Risky, today = todayISO()): boolean {
   if (o.status === "dispatched") return false;
   if (o.status === "delayed" || o.status === "unclear" || o.status === "no_answer") return true;
+  if (o.status === "confirmed" && o.trust?.tier === "risky") return true;
   return diffDays(o.dueDate, today) < 0;
 }
 
@@ -20,7 +27,7 @@ export function isDueSoonUnconfirmed(o: Pick<Order, "status" | "dueDate">, today
   return diffDays(o.dueDate, today) <= 7 && (o.status === "pending" || o.status === "unclear" || o.status === "no_answer");
 }
 
-export function matchesFilter(o: Pick<Order, "status" | "dueDate">, filter: OrderFilter, today = todayISO()): boolean {
+export function matchesFilter(o: Risky, filter: OrderFilter, today = todayISO()): boolean {
   switch (filter) {
     case "all":
       return true;

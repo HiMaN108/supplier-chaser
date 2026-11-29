@@ -6,10 +6,12 @@ import { todayISO } from "./dates";
 import { isAtRisk, isDueSoonUnconfirmed, OPEN_STATUSES } from "./order-filters";
 import type { BusinessId, ContactRole } from "./business";
 import { brokenCounts } from "./promises";
+import { trustScores } from "./trust";
+import type { Trust } from "./trust-rules";
 
 export { isAtRisk };
 
-export type OrderWithSupplier = Order & { supplier: Supplier; brokenPromises: number };
+export type OrderWithSupplier = Order & { supplier: Supplier; brokenPromises: number; trust: Trust | null };
 
 export type Scope = { business: BusinessId; role: ContactRole };
 
@@ -24,7 +26,8 @@ export function listOrders(scope?: Scope): OrderWithSupplier[] {
     .orderBy(asc(orders.dueDate))
     .all();
   const broken = brokenCounts();
-  return rows.map((r) => ({ ...r.orders, supplier: r.suppliers, brokenPromises: broken.get(r.orders.id) ?? 0 }));
+  const trust = trustScores();
+  return rows.map((r) => ({ ...r.orders, supplier: r.suppliers, brokenPromises: broken.get(r.orders.id) ?? 0, trust: trust.get(r.suppliers.id) ?? null }));
 }
 
 export type Summary = {
@@ -35,7 +38,7 @@ export type Summary = {
   atRisk: number;
 };
 
-export function getSummary(list: Order[] = listOrders()): Summary {
+export function getSummary(list: (Order & { trust?: Trust | null })[] = listOrders()): Summary {
   const today = todayISO();
   const byStatus = {
     pending: 0, confirmed: 0, dispatched: 0, delayed: 0, unclear: 0, no_answer: 0,

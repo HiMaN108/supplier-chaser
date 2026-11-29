@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StatusBadge } from "./StatusBadge";
+import { TrustPill } from "./TrustPill";
 import type { OrderWithSupplier } from "@/lib/orders";
 import type { RoleConfig } from "@/lib/business";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
@@ -62,6 +63,11 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                 </div>
                 <StatusBadge status={o.status} label={role.labels.en[o.status]} />
               </div>
+              {o.trust && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-mute">
+                  <TrustPill trust={o.trust} /> {o.trust.label}
+                </p>
+              )}
               <div className="mt-2 flex gap-4 text-xs text-mute">
                 <span>{dueWord} {formatDate(o.dueDate)}</span>
                 {o.promisedDate && o.promisedDate !== o.dueDate && <span>{promisedWord} {formatDate(o.promisedDate)}</span>}
@@ -98,19 +104,23 @@ export function OrderList({ orders, highlight, role }: { orders: OrderWithSuppli
                   </Link>
                 </td>
                 <td className="px-3 py-3">
-                  <p className="whitespace-nowrap font-medium">
-                    {o.supplier.name}
-                    {o.brokenPromises > 0 && (
-                    <span className="ml-1.5 whitespace-nowrap rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700" title="Promises broken on this order">
-                      ↻ broke {o.brokenPromises}
-                    </span>
-                  )}
-                  </p>
+                  <p className="font-medium">{o.supplier.name}</p>
                   <p className="text-xs text-mute">
                     {o.supplier.city} · {LANGUAGE_NAMES[o.supplier.language]}
                   </p>
+                  {(o.trust || o.brokenPromises > 0) && (
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-mute">
+                      {o.trust && <TrustPill trust={o.trust} compact />}
+                      {o.brokenPromises > 0 && (
+                        <span className="whitespace-nowrap rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700" title="Promises broken on this order">
+                          ↻ broke {o.brokenPromises}
+                        </span>
+                      )}
+                      {o.trust && <span>{o.trust.label}</span>}
+                    </p>
+                  )}
                 </td>
-                <td className="min-w-44 px-3 py-3">
+                <td className="min-w-40 px-3 py-3">
                   <p>{o.item}</p>
                   {o.lastQuote && <p className="mt-0.5 line-clamp-1 max-w-xs text-xs italic text-mute">“{o.lastQuote}”</p>}
                 </td>

@@ -8,8 +8,10 @@ import type { Call, Order, Supplier, Task } from "@/lib/db/schema";
 import { LANGUAGE_NAMES } from "@/lib/voice/languages";
 import { BUSINESSES, roleConfig } from "@/lib/business";
 import type { PromiseView } from "@/lib/promise-rules";
+import { TIER_LABEL, type Trust } from "@/lib/trust-rules";
+import { TIER_STYLE } from "./TrustPill";
 
-type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[]; promises: PromiseView[] };
+type Detail = { order: Order; supplier: Supplier; calls: Call[]; tasks: Task[]; promises: PromiseView[]; trust: Trust | null };
 
 function fmtDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -32,8 +34,7 @@ export function OrderDetail() {
 
   if (error) return <p className="p-6 text-center text-ink-2">{error}</p>;
   if (!data) return <p className="p-6 text-center text-mute">Loading…</p>;
-  const { order: o, supplier: s, calls, tasks, promises } = data;
-  const reliability = Math.round(s.reliabilityScore * 100);
+  const { order: o, supplier: s, calls, tasks, promises, trust } = data;
   const role = roleConfig(s.business, s.role);
   const [dueWord, promisedWord] = role.dateColumn.split(" → ");
   const label = (st: Order["status"]) => role.labels.en[st];
@@ -66,14 +67,7 @@ export function OrderDetail() {
           <p className="text-sm text-ink-2">
             <a href={`tel:${s.phone}`} className="text-blue-700 underline">{s.phone}</a> · speaks {LANGUAGE_NAMES[s.language]}
           </p>
-          {s.role === "supplier" && (
-            <div className="mt-2">
-              <div className="flex justify-between text-xs text-mute"><span>Keeps promised dates</span><span>{reliability}%</span></div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">
-                <div className={`h-full ${reliability >= 80 ? "bg-green-500" : reliability >= 65 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${reliability}%` }} />
-              </div>
-            </div>
-          )}
+          {trust && <TrustCard trust={trust} />}
         </div>
 
         {promises.length > 0 && <PromiseTimeline promises={promises} supplier={s.role === "supplier"} />}
@@ -172,6 +166,35 @@ function PromiseTimeline({ promises, supplier }: { promises: PromiseView[]; supp
         })}
       </ol>
       {supplier && broken > 0 && <p className="mt-2 rounded-lg bg-lav/50 px-3 py-2 text-xs text-ink-2">🧠 The assistant brings this up politely on the next call.</p>}
+    </div>
+  );
+}
+
+/** Score, tier and the evidence behind it. */
+function TrustCard({ trust }: { trust: Trust }) {
+  const st = TIER_STYLE[trust.tier];
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <div className="flex items-end justify-between">
+        <div>
+          <p className="text-xs text-mute">Trust score</p>
+          <p className="font-display text-3xl font-bold leading-none">
+            {trust.score}
+            <span className="text-sm font-normal text-mute">/100</span>
+          </p>
+        </div>
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${st.pill}`}>{TIER_LABEL[trust.tier]}</span>
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+        <div className={`h-full ${st.bar}`} style={{ width: `${trust.score}%` }} />
+      </div>
+      <p className="mt-2 text-sm font-medium">{trust.label}</p>
+      <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
+        <div className="rounded-lg bg-cream-2 py-1.5"><dt className="text-mute">Kept</dt><dd className="font-bold">{trust.kept}</dd></div>
+        <div className="rounded-lg bg-cream-2 py-1.5"><dt className="text-mute">Broken</dt><dd className="font-bold">{trust.broken}</dd></div>
+        <div className="rounded-lg bg-cream-2 py-1.5"><dt className="text-mute">Answered</dt><dd className="font-bold">{trust.calls ? `${trust.answered}/${trust.calls}` : "–"}</dd></div>
+      </dl>
+      {trust.tier === "risky" && <p className="mt-2 text-xs text-ink-2">The assistant calls this supplier first and treats a “confirmed” as still at risk.</p>}
     </div>
   );
 }

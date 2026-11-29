@@ -3,12 +3,14 @@ import type { Language, OrderStatus } from "./db/schema";
 import type { Intent } from "./ai/intent";
 import { isAtRisk, listOrders, type OrderWithSupplier, type Scope } from "./orders";
 import { refDigits, roleConfig, rolesOf, type ContactRole } from "./business";
+import type { Trust } from "./trust-rules";
 import { diffDays, formatDate, todayISO } from "./dates";
 
 // ---------- Types shared with the client ----------
 
 export type PlanSupplier = {
   supplierId: number;
+  trust: Pick<Trust, "score" | "tier" | "label"> | null;
   name: string;
   city: string;
   language: Language;
@@ -105,12 +107,13 @@ function groupBySupplier(orders: OrderWithSupplier[]): PlanSupplier[] {
   for (const o of orders) {
     let s = map.get(o.supplierId);
     if (!s) {
-      s = { supplierId: o.supplierId, name: o.supplier.name, city: o.supplier.city, language: o.supplier.language, orders: [] };
+      s = { supplierId: o.supplierId, trust: o.trust ? { score: o.trust.score, tier: o.trust.tier, label: o.trust.label } : null, name: o.supplier.name, city: o.supplier.city, language: o.supplier.language, orders: [] };
       map.set(o.supplierId, s);
     }
     s.orders.push({ id: o.id, poNumber: o.poNumber, item: o.item, quantity: o.quantity, unit: o.unit, dueDate: o.dueDate, status: o.status });
   }
-  return [...map.values()];
+  // Riskiest first: the suppliers most likely to slip get called while there's still time to act.
+  return [...map.values()].sort((a, b) => (a.trust?.score ?? 101) - (b.trust?.score ?? 101));
 }
 
 function makePlan(selected: OrderWithSupplier[], intent: Intent, filterLabel: string, n: Nouns): AssistantReply {

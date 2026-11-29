@@ -174,10 +174,6 @@ function noAnswer(): CallExtraction {
 
 // ---------- Outcome ----------
 
-const RELIABILITY_DELTA: Record<CallExtraction["status"], number> = {
-  dispatched: 0.04, confirmed: 0.02, delayed: -0.08, unclear: -0.04, no_answer: -0.05, pending: 0,
-};
-
 /** Extracts the outcome from the transcript and applies it to orders, tasks and the supplier. */
 export async function finishCall(callId: number, fallback: () => CallExtraction): Promise<CallExtraction> {
   const db = getDb();
@@ -217,11 +213,6 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
       tx.insert(tasks).values({ type: "follow_up", orderId: firstOrder, note: `Vague answer${result.quote ? `: “${result.quote}”` : ""}. Follow up tomorrow.`, dueAt: addDays(todayISO(), 1) }).run();
     }
 
-    // Reliability is about suppliers keeping their word; a customer skipping a meal is not a failure.
-    if (contact.role === "supplier") {
-      const score = Math.min(1, Math.max(0, contact.reliabilityScore + RELIABILITY_DELTA[result.status]));
-      tx.update(suppliers).set({ reliabilityScore: Math.round(score * 100) / 100 }).where(eq(suppliers.id, contact.id)).run();
-    }
   });
   return result;
 }

@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import { calls, orders, suppliers, tasks } from "@/lib/db/schema";
 import { promiseHistory } from "@/lib/promises";
+import { trustFor } from "@/lib/trust";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/orders/[id]">) {
   await connection();
@@ -13,5 +14,5 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/orders/[id]">) 
   const history = db.select().from(calls).where(eq(calls.supplierId, row.suppliers.id)).orderBy(desc(calls.id)).all()
     .filter((c) => c.orderIds.includes(id));
   const openTasks = db.select().from(tasks).where(eq(tasks.orderId, id)).orderBy(desc(tasks.id)).all();
-  return Response.json({ order: row.orders, supplier: row.suppliers, calls: history, tasks: openTasks, promises: promiseHistory([id]) });
+  return Response.json({ order: row.orders, supplier: row.suppliers, calls: history, tasks: openTasks, promises: promiseHistory([id]), trust: row.suppliers.role === "supplier" ? trustFor(row.suppliers.id) : null });
 }

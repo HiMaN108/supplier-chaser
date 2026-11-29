@@ -4,6 +4,7 @@ import { getDb } from "../db/client";
 import { calls, orders, suppliers, type Language, type OrderStatus } from "../db/schema";
 import { diffDays, formatDate } from "../dates";
 import { roleConfig, type BusinessId, type ContactRole } from "../business";
+import { trustScores } from "../trust";
 
 export type BatchCall = {
   id: number;
@@ -72,11 +73,23 @@ export function batchSummary(batchId: string, language: Language) {
   const parts: string[] = [hi ? `${tally}।` : `${tally}.`];
   // Customers who skip or reschedule aren't "late"; only call out supplier delays.
   const showWorst = worst && role.variant === "supply";
+  // A "confirmed" from a supplier who usually slips is worth a warning.
+  const trust = role.variant === "supply" ? trustScores() : new Map();
+  const late = new Set(batchOrders.filter((r) => r.orders.status === "delayed").map((r) => r.suppliers.id));
+  const shaky = [
+    ...new Map(
+      batchOrders
+        .filter((r) => r.orders.status === "confirmed" && trust.get(r.suppliers.id)?.tier === "risky" && !late.has(r.suppliers.id))
+        .map((r) => [r.suppliers.id, r.suppliers.name]),
+    ).values(),
+  ];
   if (hi) {
+    if (shaky.length) parts.push(`${shaky.join(", ")} ने कन्फ़र्म किया है, पर ये अक्सर लेट करते हैं, नज़र रखिए।`);
     if (showWorst) parts.push(`${worst.r.suppliers.name} का ${worst.r.orders.poNumber} ${worst.late} दिन लेट है, अब ${formatDate(worst.r.orders.promisedDate)} को आएगा${worst.r.orders.delayReason ? ` — कारण: ${worst.r.orders.delayReason}` : ""}।`);
     if (humans.length) parts.push(`${humans.join(", ")} से तुरंत बात करनी है।`);
   } else {
-    if (showWorst) parts.push(`${worst.r.suppliers.name}'s ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
+    if (shaky.length) parts.push(`${shaky.join(", ")} confirmed, but they usually run late, so keep an eye on it.`);
+    if (showWorst) parts.push(`${worst.r.suppliers.name}${worst.r.suppliers.name.endsWith("s") ? "'" : "'s"} ${worst.r.orders.poNumber} is ${worst.late} day${worst.late === 1 ? "" : "s"} late, now expected ${formatDate(worst.r.orders.promisedDate)}${worst.r.orders.delayReason ? ` (${worst.r.orders.delayReason})` : ""}.`);
     if (humans.length) parts.push(`${humans.join(", ")} need${humans.length === 1 ? "s" : ""} a call back from you.`);
   }
 
