@@ -24,7 +24,7 @@ export function SiteFooter() {
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-white/40">Project</p>
           <ul className="space-y-2 text-sm">
             <li><Link href="/vision" className="hover:text-white">Vision &amp; why</Link></li>
-            <li><a href="https://github.com/HiMaN108/supplier-chaser" target="_blank" rel="noreferrer" className="hover:text-white">GitHub ↗</a></li>
+            <li><a href="https://github.com/eshakar/supplier-chaser" target="_blank" rel="noreferrer" className="hover:text-white">GitHub ↗</a></li>
             <li>Esha Kar &amp; Himanshu Maurya</li>
           </ul>
         </div>

@@ -9,6 +9,7 @@
 | 🎬 **Demo video (2:54)** | <https://youtu.be/7Q1gH7WZqeY> |
 | 🌐 **Live app** | <https://supplier-chaser-production.up.railway.app> (open the app at [`/dashboard`](https://supplier-chaser-production.up.railway.app/dashboard)) |
 | 📄 **Pitch deck (PDF)** | [`docs/Supplier-Chaser-Pitch-Deck.pdf`](docs/Supplier-Chaser-Pitch-Deck.pdf) |
+| 💻 **Code** | <https://github.com/eshakar/supplier-chaser> |
 | 🐳 **Run it yourself** | `docker compose up`, then open <http://localhost:3000>. No API keys or `.env` needed. |
 
 The buyer says one sentence, for example *"Is hafte due hone wale saare unconfirmed orders ke suppliers ko call karo"*. Supplier Chaser then:

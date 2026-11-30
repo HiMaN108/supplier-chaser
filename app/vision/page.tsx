@@ -278,7 +278,7 @@ export default function VisionPage() {
           <Link href="/dashboard" className="inline-flex h-14 items-center rounded-xl bg-cobalt px-7 font-semibold text-white transition hover:bg-cobalt-2">
             See it working →
           </Link>
-          <a href="https://github.com/HiMaN108/supplier-chaser" target="_blank" rel="noreferrer" className="inline-flex h-14 items-center rounded-xl border-2 border-ink px-7 font-semibold transition hover:bg-white">
+          <a href="https://github.com/eshakar/supplier-chaser" target="_blank" rel="noreferrer" className="inline-flex h-14 items-center rounded-xl border-2 border-ink px-7 font-semibold transition hover:bg-white">
             Code on GitHub ↗
           </a>
         </div>
