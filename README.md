@@ -2,15 +2,40 @@
 
 **A voice-first assistant that phones suppliers for small Indian manufacturers, so purchase teams stop spending their mornings asking "Has my order been dispatched?"**
 
+> **Build for Bharat · Round 2 submission** (Scaler × Wispr Flow) · Theme: *Livelihoods and small business* · Team **Class A**: Esha Kar (Team Lead) & Himanshu Maurya
+
+| | |
+|---|---|
+| 🎬 **Demo video (2:54)** | <https://youtu.be/7Q1gH7WZqeY> |
+| 🌐 **Live app** | <https://supplier-chaser-production.up.railway.app> (open the app at [`/dashboard`](https://supplier-chaser-production.up.railway.app/dashboard)) |
+| 📄 **Pitch deck (PDF)** | [`docs/Supplier-Chaser-Pitch-Deck.pdf`](docs/Supplier-Chaser-Pitch-Deck.pdf) |
+| 🐳 **Run it yourself** | `docker compose up`, then open <http://localhost:3000>. No API keys or `.env` needed. |
+
 The buyer says one sentence, for example *"Is hafte due hone wale saare unconfirmed orders ke suppliers ko call karo"*. Supplier Chaser then:
 
-1. calls each supplier **in their language** (Hindi, Tamil, Gujarati, Punjabi, Marathi),
+1. calls each supplier **in their language** (Hindi, Punjabi, Tamil, Gujarati, Bengali, Marathi, English),
 2. asks whether the PO was received, the dispatch date, and any shortage,
 3. turns the free-form reply into a status, a promised date and a delay reason,
 4. sends the supplier a WhatsApp confirmation,
 5. updates the order list and gives the buyer a spoken summary: *"3 dispatched, 2 delayed, 1 unclear."*
 
-> Built for **Build for Bharat** (Scaler × Wispr Flow), theme: *Livelihoods and small business*.
+## What the demo shows
+
+1. The buyer says in Hindi: *"Jo pending aur delayed hain, unko phir se call lagaiye."*
+2. The assistant reads back the plan (*"3 suppliers, 4 orders. Shuru karoon?"*) and starts only after the buyer says yes.
+3. It calls the suppliers at once. In the live Hindi call the supplier says "10 more days"; the AI pushes back and gets half the order confirmed for 1 Dec, then sends a WhatsApp confirmation.
+4. The buyer gets a summary: money still at stake, which supplier is late and why, and time saved.
+5. The same agent works for a tiffin service and a clinic & pharmacy.
+
+## Submission checklist
+
+- [x] Public GitHub repo
+- [x] `docker compose up` serves the app on port 3000
+- [x] Starts with **no keys and no `.env`** (Demo mode; features that need a key show "key not set")
+- [x] [`.env.example`](.env.example) lists every variable
+- [x] Demo video on YouTube, under 3 minutes: <https://youtu.be/7Q1gH7WZqeY>
+- [x] Pitch deck PDF: [`docs/Supplier-Chaser-Pitch-Deck.pdf`](docs/Supplier-Chaser-Pitch-Deck.pdf) (problem, users and market, dependencies with cost risks, launch plan)
+- [x] Live link: <https://supplier-chaser-production.up.railway.app>
 
 ## Quick start
 
@@ -66,6 +91,7 @@ The SQLite database is created and seeded automatically in `.data/`. Use `POST /
 - **Sarvam AI**: Saarika (speech-to-text) and Bulbul (text-to-speech) for Indian languages
 - **Twilio**: programmable voice (turn-based speech calls) and WhatsApp
 - **Tailwind CSS**, Noto Sans (Latin, Devanagari, Tamil, Gujarati)
+- Built with **Claude Code**, using **Wispr Flow** to dictate prompts and specs by voice
 
 ## Project structure
 
@@ -75,4 +101,12 @@ components/     UI components
 lib/db/         schema, client (auto-migrate), seed data
 lib/            providers, orders, date helpers
 drizzle/        SQL migrations
+docs/           pitch deck (PDF)
 ```
+
+## Team Class A
+
+- **Esha Kar** (Team Lead)
+- **Himanshu Maurya**
+
+Thank you to Scaler and Wispr for Build for Bharat.
