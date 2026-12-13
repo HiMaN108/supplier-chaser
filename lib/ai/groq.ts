@@ -8,7 +8,7 @@ import { chatJson, ProviderHttpError } from "./openai-compat";
 // 8,000 tokens a minute), so we keep a short list and move to the next model
 // when one is rate-limited.
 
-export const GROQ_MODELS = (process.env.GROQ_MODELS?.trim() || "openai/gpt-oss-120b,qwen/qwen3.8-27b")
+export const GROQ_MODELS = (process.env.GROQ_MODELS?.trim() || "qwen/qwen3.8-27b,openai/gpt-oss-120b")
   .split(",")
   .map((m) => m.trim())
   .filter(Boolean);
@@ -25,20 +25,33 @@ export async function groqStructured<S extends z.ZodType>(opts: { schema: S; sys
   const ready = GROQ_MODELS.filter((m) => (restingUntil.get(m) ?? 0) <= Date.now());
   if (!ready.length) throw new ProviderHttpError("Groq 429: every model is rate-limited for now", 429);
   const started = Date.now();
+  const left = () => (opts.timeoutMs ?? 12_000) - (Date.now() - started);
+  const ask = (model: string, jsonMode: boolean) =>
+    chatJson({ ...opts, jsonMode, timeoutMs: left(), name: `Groq ${model}`, baseUrl: GROQ_BASE_URL, apiKey: secret("GROQ_API_KEY")!, model });
+
   let last: unknown = null;
   for (const model of ready) {
-    const left = (opts.timeoutMs ?? 12_000) - (Date.now() - started);
-    if (left < 500) break;
+    if (left() < 500) break;
     try {
-      return await chatJson({ ...opts, timeoutMs: left, name: `Groq ${model}`, baseUrl: GROQ_BASE_URL, apiKey: secret("GROQ_API_KEY")!, model });
+      return await ask(model, true);
     } catch (err) {
       last = err;
-      // Rate-limited (per model on the free plan): rest this one, try the next model.
       if (err instanceof ProviderHttpError && err.status === 429) {
-        restingUntil.set(model, Date.now() + 60_000);
+        // The free plan's per-minute token window refills fast: rest as long as Groq says.
+        const secs = Number(err.message.match(/try again in ([\d.]+)s/i)?.[1] ?? 20);
+        restingUntil.set(model, Date.now() + Math.min(60, Math.max(1, secs)) * 1000);
         continue;
       }
-      throw err;
+      if (err instanceof ProviderHttpError && (err.status === 401 || err.status === 403)) throw err;
+      // JSON mode sometimes refuses long or non-English prompts ("Failed to generate JSON"),
+      // or the reply didn't fit the schema: once more in plain text, then the next model.
+      console.warn(`[groq] ${model}: ${err instanceof Error ? err.message.slice(0, 90) : err}; retrying as text`);
+      if (left() < 500) break;
+      try {
+        return await ask(model, false);
+      } catch (err2) {
+        last = err2;
+      }
     }
   }
   throw last ?? new ProviderHttpError("Groq 429: out of time", 429);

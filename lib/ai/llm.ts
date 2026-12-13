@@ -4,21 +4,25 @@ import { CLAUDE_MODEL, hasClaude, parseStructured as claudeStructured } from "./
 import { GEMINI_MODEL, geminiStructured, hasGemini } from "./gemini";
 import { hasKimi, KIMI_MODEL, kimiStructured } from "./kimi";
 import { GROQ_MODELS, groqStructured, hasGroq } from "./groq";
+import { hasMistral, MISTRAL_MODEL, mistralStructured } from "./mistral";
 
 // Provider-agnostic LLM entry point with a fallback chain:
 //
-//   Gemini  →  Groq (free)  →  Kimi  →  Claude  →  (caller's deterministic rules)
+//   Gemini  →  Groq (free)  →  Mistral  →  Kimi  →  Claude
+//
+// With keys set, callers never answer from the scripted rules: they say the AI
+// is busy and ask again. The rules are only for running with no keys at all.
 //
 // Every provider with a key is tried in that order (LLM_PROVIDER can put one
 // first). One that fails is skipped for a while (rate limit, overload, no
 // balance), so the next request goes straight to the next one instead of
 // waiting. With no key at all, callers use rules and the app still works.
 
-export type LlmProvider = "gemini" | "groq" | "kimi" | "claude";
+export type LlmProvider = "gemini" | "groq" | "mistral" | "kimi" | "claude";
 
-const ORDER: LlmProvider[] = ["gemini", "groq", "kimi", "claude"];
-const HAS: Record<LlmProvider, () => boolean> = { gemini: hasGemini, groq: hasGroq, kimi: hasKimi, claude: hasClaude };
-const MODEL: Record<LlmProvider, string> = { gemini: GEMINI_MODEL, groq: GROQ_MODELS[0] ?? "groq", kimi: KIMI_MODEL, claude: CLAUDE_MODEL };
+const ORDER: LlmProvider[] = ["gemini", "groq", "mistral", "kimi", "claude"];
+const HAS: Record<LlmProvider, () => boolean> = { gemini: hasGemini, groq: hasGroq, mistral: hasMistral, kimi: hasKimi, claude: hasClaude };
+const MODEL: Record<LlmProvider, string> = { gemini: GEMINI_MODEL, groq: GROQ_MODELS[0] ?? "groq", mistral: MISTRAL_MODEL, kimi: KIMI_MODEL, claude: CLAUDE_MODEL };
 
 /** Providers with a key, in the order they are tried. */
 export function providerChain(): LlmProvider[] {
@@ -57,13 +61,13 @@ function backoffMs(err: unknown): number | null {
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number })?.status;
   // No balance / quota used up: won't fix itself soon.
-  if (/insufficient balance|exceeded_current_quota|suspended|billing/i.test(msg)) return 10 * 60_000;
+  if (status === 402 || /insufficient balance|exceeded_current_quota|suspended|billing|subscription/i.test(msg)) return 10 * 60_000;
   if (status === 401 || status === 403 || /invalid_authentication|api key not valid/i.test(msg)) return 10 * 60_000;
   // Overloaded (503): back off briefly so the next voice turns don't wait on it too.
   if (status === 503 || /"code":\s*503|UNAVAILABLE|overloaded/i.test(msg)) return 15_000;
   if (status === 429 || /"code":\s*429|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg)) {
-    const secs = msg.match(/retry in ([\d.]+)s/i)?.[1] ?? msg.match(/"retryDelay":\s*"(\d+)s"/)?.[1];
-    return Math.min(Number(secs ?? 30) * 1000, 120_000);
+    const secs = msg.match(/(?:retry|try again) in ([\d.]+)s/i)?.[1] ?? msg.match(/"retryDelay":\s*"(\d+)s"/)?.[1];
+    return Math.min(Math.max(1, Number(secs ?? 20)) * 1000, 120_000);
   }
   // Timed out: skip briefly.
   if ((err as { name?: string })?.name === "TimeoutError" || /aborted|timed? ?out/i.test(msg)) return 10_000;
@@ -78,11 +82,20 @@ type StructuredOpts<S extends z.ZodType> = {
   maxTokens?: number;
   /** Total time for the whole chain; the caller's rules answer after that. */
   timeoutMs?: number;
+  /**
+   * Nobody is waiting (reading a finished call): retry the first model for a while
+   * before using the backups, so Groq's small free quota stays free for the live
+   * call and voice commands, where someone is waiting.
+   */
+  background?: boolean;
 };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function call<S extends z.ZodType>(p: LlmProvider, opts: StructuredOpts<S>, timeoutMs: number): Promise<z.infer<S>> {
   if (p === "gemini") return geminiStructured({ ...opts, timeoutMs });
   if (p === "groq") return groqStructured({ ...opts, timeoutMs });
+  if (p === "mistral") return mistralStructured({ ...opts, timeoutMs });
   if (p === "kimi") return kimiStructured({ ...opts, timeoutMs });
   return claudeStructured(opts);
 }
@@ -97,6 +110,28 @@ export async function structuredWith<S extends z.ZodType>(opts: StructuredOpts<S
 
   const deadline = now + (opts.timeoutMs ?? 20_000);
   let last: unknown = null;
+
+  if (opts.background) {
+    // Up to 3 tries on the first model, waiting out its short rest (overload passes in seconds).
+    const first = chain[0];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const rest = (cooldownUntil[first] ?? 0) - Date.now();
+      if (rest > 20_000 || Date.now() + Math.max(rest, 0) > deadline - 15_000) break;
+      if (rest > 0) await sleep(rest);
+      try {
+        return { data: await call(first, opts, 15_000), provider: first };
+      } catch (err) {
+        last = err;
+        const wait = backoffMs(err);
+        cooldownUntil[first] = Date.now() + (wait ?? 5_000);
+        console.warn(`[llm] background: ${first} failed (${err instanceof Error ? err.message.slice(0, 80) : err}); try ${attempt + 1}/3`);
+      }
+    }
+    // Then the backups, as for everyone else.
+    ready.splice(ready.indexOf(first), ready.includes(first) ? 1 : 0);
+    if (!ready.length) throw new LlmUnavailableError(`All AI providers failed: ${last instanceof Error ? last.message.slice(0, 160) : "resting"}`);
+  }
+
   for (let i = 0; i < ready.length; i++) {
     const p = ready[i];
     const left = deadline - Date.now();

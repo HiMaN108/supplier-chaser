@@ -341,10 +341,10 @@ function ProviderChip({ providers }: { providers: ProviderStatus | null }) {
   const live = Boolean(providers.llm) || providers.sarvam || providers.twilioVoice;
   const line = (name: string, on: boolean) => `${name}: ${on ? "connected" : "key not set"}`;
   // The fallback chain, in the order it is tried.
-  const chain = [providers.gemini && "Gemini", providers.groq && "Groq", providers.kimi && "Kimi", providers.claude && "Claude", "rules"].filter(Boolean).join(" → ");
+  const chain = [providers.gemini && "Gemini", providers.groq && "Groq", providers.mistral && "Mistral", providers.kimi && "Kimi", providers.claude && "Claude", "rules"].filter(Boolean).join(" → ");
   return (
     <span
-      title={[`AI: ${chain}`, line("Gemini", providers.gemini), line("Groq (free backup)", providers.groq), line("Kimi (backup)", providers.kimi), line("Sarvam", providers.sarvam), line("Twilio", providers.twilioVoice)].join("\n")}
+      title={[`AI: ${chain}`, line("Gemini", providers.gemini), line("Groq (free backup)", providers.groq), line("Mistral (backup)", providers.mistral), line("Kimi (backup)", providers.kimi), line("Sarvam", providers.sarvam), line("Twilio", providers.twilioVoice)].join("\n")}
       className={`rounded-full px-2.5 py-1 text-xs font-medium ${live ? "bg-mint/15 text-mint" : "bg-peach/20 text-peach"}`}
     >
       <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${live ? "bg-mint" : "bg-peach"}`} />

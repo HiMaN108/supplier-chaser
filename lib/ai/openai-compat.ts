@@ -25,7 +25,10 @@ export async function chatJson<S extends z.ZodType>(opts: {
   user: string;
   maxTokens?: number;
   timeoutMs?: number;
+  /** false: plain text, JSON pulled out of the reply (when a model's JSON mode fails). */
+  jsonMode?: boolean;
 }): Promise<z.infer<S>> {
+  const jsonMode = opts.jsonMode ?? true;
   const schema = JSON.stringify(z.toJSONSchema(opts.schema));
   const res = await fetch(`${opts.baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
@@ -34,7 +37,7 @@ export async function chatJson<S extends z.ZodType>(opts: {
       model: opts.model,
       max_tokens: opts.maxTokens ?? 2000,
       temperature: 0.2,
-      response_format: { type: "json_object" },
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: `${opts.system}\n\nReply with ONE JSON object and nothing else. It must match this JSON Schema:\n${schema}` },
         { role: "user", content: opts.user },
@@ -53,5 +56,13 @@ export async function chatJson<S extends z.ZodType>(opts: {
   }
   const text = body?.choices?.[0]?.message?.content;
   if (!text) throw new Error(`${opts.name} returned no text (${body?.choices?.[0]?.finish_reason ?? "unknown"})`);
-  return opts.schema.parse(JSON.parse(text));
+  return opts.schema.parse(JSON.parse(jsonMode ? text : extractJson(text)));
+}
+
+/** The first {...} object in a reply that may have words or a code fence around it. */
+export function extractJson(text: string): string {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("No JSON object in the reply");
+  return text.slice(start, end + 1);
 }

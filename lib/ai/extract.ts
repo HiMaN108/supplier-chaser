@@ -42,7 +42,10 @@ export async function extractOutcome(ctx: ExtractContext, fallback: () => CallEx
   if (activeProvider()) {
     try {
       const today = todayISO();
+      // Nobody is waiting on this: keep the free backup quota for live calls and commands.
       const { data: raw, provider } = await structuredWith({
+        background: true,
+        timeoutMs: 60_000,
         schema: ExtractionSchema,
         system: system(ctx.contactNoun, ctx.guide),
         user: [
@@ -60,6 +63,12 @@ export async function extractOutcome(ctx: ExtractContext, fallback: () => CallEx
       else console.error("[extract] LLM failed, using fallback:", err);
     }
   }
+  // Keys set but every model failed (after retries): don't guess from keywords.
+  // Mark it unclear so a person reads the transcript; the order is followed up.
+  if (activeProvider()) {
+    return { result: { status: "unclear", promisedDate: null, quantityReady: null, reason: "AI was busy and couldn't read this call; check the transcript", confidence: 0, quote: null, needsHuman: false }, source: "busy" };
+  }
+  // No AI key at all (the offline demo): the rules read the call.
   return { result: applySafetyRules(fallback(), ctx), source: "rules" };
 }
 

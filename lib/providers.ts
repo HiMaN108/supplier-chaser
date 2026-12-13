@@ -11,6 +11,7 @@ export type ProviderStatus = {
   gemini: boolean;
   claude: boolean;
   groq: boolean;
+  mistral: boolean;
   kimi: boolean;
   sarvam: boolean;
   twilioVoice: boolean;
@@ -26,6 +27,7 @@ export function getProviderStatus(): ProviderStatus {
     gemini: has("GEMINI_API_KEY"),
     claude: has("ANTHROPIC_API_KEY"),
     groq: has("GROQ_API_KEY"),
+    mistral: has("MISTRAL_API_KEY"),
     kimi: has("KIMI_API_KEY"),
     sarvam: has("SARVAM_API_KEY"),
     twilioVoice: has("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"),

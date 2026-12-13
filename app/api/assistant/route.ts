@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { IntentSchema, parseIntent } from "@/lib/ai/intent";
-import { effectiveRole, respond } from "@/lib/assistant";
+import { effectiveRole, respond, type AssistantReply } from "@/lib/assistant";
 import { BUSINESS_IDS, CONTACT_ROLES, rolesOf } from "@/lib/business";
 
 const Body = z.object({
@@ -27,7 +27,11 @@ export async function POST(req: Request) {
   if (!text.trim()) return Response.json({ error: "Empty command" }, { status: 400 });
 
   const { intent, source } = await parseIntent(text, { awaitingConfirm, business });
-  const reply = respond(intent, tab);
+  const l = intent.replyLanguage === "en" ? "en" : "hi";
+  const reply: AssistantReply =
+    source === "busy"
+      ? { kind: "not_understood", say: l === "hi" ? "माफ़ कीजिए, AI अभी थोड़ा busy है। कुछ सेकंड बाद फिर से बोलिए।" : "Sorry, the AI is busy right now. Please say that again in a few seconds." }
+      : respond(intent, tab);
   // `role` tells the dashboard to switch tabs when the command was about the other side.
   // A navigate reply carries its own business and tab.
   const role = reply.kind === "navigate" ? tab.role : reply.kind === "answer" && reply.role ? reply.role : effectiveRole(intent, tab);

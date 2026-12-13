@@ -13,7 +13,9 @@ const AGAIN = /\b(dobara|phir se|fir se|again|re-?call|wapas)\b|दोबार�
 const RISK = /\b(risk|late|delay|delayed|der|atka|stuck|problem|khatre)\b|देर|रिस्क|लेट/;
 const WHATSAPP = /\b(whatsapp|whats app|watsapp|message|msg)\b|व्हाट्सएप/;
 const SUMMARY = /\b(summary|saransh|update|report|status batao|kya haal|overview|time saved|kitna time|samay bacha|time bacha)\b|सारांश|समय/;
-const STATUS = /\b(status|kahan|kab aayega|kab tak|dispatch hua)\b/;
+const STATUS = /\b(status|kahan|kab aayega|kab tak|dispatch hua|scene|kya hua|kya haal|kya chal raha|update do)\b/;
+// A longer sentence only means "stop" with a clear stop word: "bata na…" is not a "no".
+const STRONG_CANCEL = /\b(ruko|ruk jao|cancel|stop|band karo|mat karo|rehne do)\b|रुको|बंद/;
 const THIS_WEEK = /\b(is hafte|iss hafte|this week|hafte|week)\b|हफ्ते/;
 const TODAY = /\b(aaj|today)\b|आज/;
 const TOMORROW = /\b(kal tak|kal ke|kal ka|kal ki|tomorrow)\b/;
@@ -138,7 +140,7 @@ export function ruleBasedIntent(text: string): Intent {
   if (has(t, RISK)) return { ...base, intent: "list_risky", confidence: 0.75 };
   if (pos.length > 0 || (has(t, STATUS) && name)) return { ...base, intent: "order_status", confidence: 0.7 };
   if (has(t, SUMMARY)) return { ...base, intent: "summary", confidence: 0.7 };
-  if (has(t, CANCEL)) return { ...base, intent: "cancel", confidence: 0.7 };
+  if (has(t, STRONG_CANCEL)) return { ...base, intent: "cancel", confidence: 0.7 };
   if (has(t, CONFIRM)) return { ...base, intent: "confirm", confidence: 0.7 };
 
   return { ...base, confidence: 0.2 };

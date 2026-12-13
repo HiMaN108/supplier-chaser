@@ -359,9 +359,10 @@ export function VoiceAssistant({
 
 /** "Understood by Gemini · voice by Sarvam", or which fallback answered. */
 function SourceNote({ source, speech }: { source: string; speech: string }) {
+  if (source === "busy") return <p className="px-1 text-[11px] text-amber-700">⏳ Every AI model was busy: nothing was guessed · voice by {speech}</p>;
   const rules = source === "rules";
-  const backup = source === "groq" || source === "kimi" || source === "claude";
-  const who = rules ? "our rules (AI busy)" : source === "groq" ? "Groq (Gemini busy)" : source === "kimi" ? "Kimi (Gemini busy)" : source === "claude" ? "Claude (backup)" : "Gemini";
+  const backup = source === "groq" || source === "mistral" || source === "kimi" || source === "claude";
+  const who = rules ? "built-in rules (no AI key)" : source === "groq" ? "Groq (Gemini busy)" : source === "mistral" ? "Mistral (Gemini busy)" : source === "kimi" ? "Kimi (Gemini busy)" : source === "claude" ? "Claude (backup)" : "Gemini";
   return (
     <p className={`px-1 text-[11px] ${rules || backup ? "text-amber-700" : "text-mute"}`}>
       {rules ? "⚙️" : "🧠"} Understood by {who} · voice by {speech}

@@ -69,7 +69,7 @@ To enable live providers, copy `.env.example` to `.env` and fill in the keys you
 
 | Variable | Enables |
 |---|---|
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `KIMI_API_KEY`, `ANTHROPIC_API_KEY` | AI models: understanding commands, extracting answers from calls, live call replies. Tried in order Gemini → Groq (free) → Kimi → Claude; a busy or failing one is skipped for a while and the next answers. With none set (or all down), built-in rules answer. |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `KIMI_API_KEY`, `ANTHROPIC_API_KEY` | AI models: understanding commands, extracting answers from calls, live call replies. Tried in order Gemini → Groq (free) → Mistral → Kimi → Claude; a busy or failing one is skipped for a while and the next answers. If every model is down, the assistant says so and asks again instead of guessing. With no AI key at all, built-in rules run the whole demo. |
 | `SARVAM_API_KEY` | Sarvam AI: Indian-language speech-to-text and text-to-speech |
 | `TWILIO_*` + `PUBLIC_BASE_URL` | Real outbound phone calls and WhatsApp confirmations |
 

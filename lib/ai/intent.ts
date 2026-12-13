@@ -84,7 +84,8 @@ Rules:
 
 export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId } = {}): Promise<{
   intent: Intent;
-  source: LlmProvider | "rules";
+  /** "busy": keys are set but no model answered; the caller asks the user to repeat. */
+  source: LlmProvider | "rules" | "busy";
 }> {
   // Short yes/no answers to a pending plan don't need a model call.
   const quick = ruleBasedIntent(text);
@@ -109,9 +110,10 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     });
     return { intent, source: provider };
   } catch (err) {
-    if (err instanceof LlmUnavailableError) console.warn(`[intent] ${err.message}; using rules`);
-    else console.error(`[intent] AI failed, using rules:`, err);
-    return { intent: quick, source: "rules" };
+    if (err instanceof LlmUnavailableError) console.warn(`[intent] ${err.message}; asking to repeat`);
+    else console.error(`[intent] AI failed, asking to repeat:`, err);
+    // With keys set we don't guess from keywords: the user is asked to say it again.
+    return { intent: { ...quick, intent: "unknown", confidence: 0 }, source: "busy" };
   }
 }
 

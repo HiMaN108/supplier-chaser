@@ -96,6 +96,7 @@ export async function supplierSaid(callId: number, text: string): Promise<{ say:
 
   const { line, end, source } = await nextTurn(live.supplier, live.callOrders, transcript, callId);
   appendTurn(callId, "agent", line);
+  console.log(`[live] call ${callId} turn → ${source}${heard ? "" : " (heard nothing)"}`);
   if (end) getDb().update(calls).set({ state: "done", endedAt: now() }).where(eq(calls.id, callId)).run();
   return { say: line.text, end, source };
 }
@@ -173,13 +174,43 @@ async function nextTurn(contact: Supplier, callOrders: Order[], transcript: Call
         ].join("\n"),
         maxTokens: 400,
       });
+      busyTurns.delete(callId);
       return { line: { text: r.say, en: r.sayEn }, end: r.end, source: provider };
     } catch (err) {
-      console.warn("[live] LLM turn failed, using rules:", err instanceof Error ? err.message : err);
+      console.warn("[live] every AI model failed this turn:", err instanceof Error ? err.message : err);
     }
+    // With keys set we never answer from the script: it can't follow a real conversation.
+    // Ask them to repeat once; if the AI is still down, promise a call back and end politely.
+    const misses = (busyTurns.get(callId) ?? 0) + 1;
+    busyTurns.set(callId, misses);
+    return misses < 2 ? { line: BUSY_REPEAT[contact.language], end: false, source: "busy" } : { line: BUSY_CALLBACK[contact.language], end: true, source: "busy" };
   }
+  // No AI key at all (the offline demo): the scripted rules run the call.
   return { ...ruleTurn(contact.language, ctx, transcript, callId), source: "rules" };
 }
+
+// Turns in a row where no AI model answered, per call.
+const busyTurns = new Map<number, number>();
+
+const BUSY_REPEAT: Record<Language, Line> = {
+  hi: { text: "माफ़ कीजिए, आवाज़ ठीक से नहीं आई। क्या आप फिर से बोल सकते हैं?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  ta: { text: "மன்னிக்கவும், சரியாகக் கேட்கவில்லை. மீண்டும் சொல்ல முடியுமா?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  gu: { text: "માફ કરશો, બરાબર સંભળાયું નહીં. ફરીથી કહી શકો?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  pa: { text: "ਮਾਫ਼ ਕਰਨਾ, ਠੀਕ ਤਰ੍ਹਾਂ ਸੁਣਿਆ ਨਹੀਂ। ਕੀ ਤੁਸੀਂ ਦੁਬਾਰਾ ਦੱਸ ਸਕਦੇ ਹੋ?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  mr: { text: "माफ करा, नीट ऐकू आलं नाही. पुन्हा सांगाल का?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  bn: { text: "দুঃখিত, ঠিক শুনতে পাইনি। আবার বলবেন?", en: "Sorry, I didn't catch that. Could you say it again?" },
+  en: { text: "Sorry, I didn't catch that. Could you say it again?", en: "Sorry, I didn't catch that. Could you say it again?" },
+};
+
+const BUSY_CALLBACK: Record<Language, Line> = {
+  hi: { text: "माफ़ कीजिए, लाइन में दिक्कत है। हम थोड़ी देर में आपको फिर कॉल करेंगे। धन्यवाद।", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  ta: { text: "மன்னிக்கவும், இணைப்பில் சிக்கல். சிறிது நேரத்தில் மீண்டும் அழைக்கிறோம். நன்றி.", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  gu: { text: "માફ કરશો, લાઇનમાં તકલીફ છે. થોડી વારમાં ફરી કૉલ કરીશું. આભાર.", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  pa: { text: "ਮਾਫ਼ ਕਰਨਾ, ਲਾਈਨ ਵਿੱਚ ਦਿੱਕਤ ਹੈ। ਥੋੜ੍ਹੀ ਦੇਰ ਵਿੱਚ ਦੁਬਾਰਾ ਕਾਲ ਕਰਾਂਗੇ। ਧੰਨਵਾਦ।", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  mr: { text: "माफ करा, लाईनमध्ये अडचण आहे. थोड्या वेळाने पुन्हा कॉल करू. धन्यवाद.", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  bn: { text: "দুঃখিত, লাইনে সমস্যা হচ্ছে। একটু পরে আবার ফোন করব। ধন্যবাদ।", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+  en: { text: "Sorry, the line isn't clear. We'll call you back shortly. Thank you.", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
+};
 
 // Deterministic fallback so a live call still works with no LLM key.
 type RuleState = { clarifies: number; readBackDate: string | null; askedPartial: boolean };
