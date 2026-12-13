@@ -2,15 +2,15 @@ import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/client";
-import { calls, orders, suppliers, type CallExtraction, type CallTurn, type Language, type Order, type Supplier } from "../db/schema";
-import { formatDate, resolveRelativeDate, todayISO } from "../dates";
+import { calls, orders, suppliers, type CallTurn, type Language, type Order, type Supplier } from "../db/schema";
+import { formatDate, todayISO } from "../dates";
 import { activeProvider, structuredWith } from "../ai/llm";
 import { LANGUAGE_NAMES } from "../voice/languages";
-import { agentLines, callCtx, greetArgs, greetingWithMemory, type CallCtx, type Line } from "./scripts";
+import { agentLines, callCtx, greetArgs, greetingWithMemory, type Line } from "./scripts";
 import { lastBrokenPromise, promiseContext } from "../promises";
 import { trustFor } from "../trust";
 import { computeImpact } from "../impact";
-import { BUSINESSES, roleConfig, type CallVariant } from "../business";
+import { BUSINESSES, roleConfig } from "../business";
 
 // A live call: the supplier talks to the assistant from the /supplier page on
 // their phone (browser mic + speaker). The same turn logic would drive a
@@ -22,7 +22,7 @@ export const MAX_CALL_MS = 5 * 60_000;
 
 // ---------- Which supplier phones are online ----------
 
-const g = globalThis as unknown as { __livePhones?: Map<number, number>; __liveState?: Map<number, RuleState> };
+const g = globalThis as unknown as { __livePhones?: Map<number, number> };
 const phones = (g.__livePhones ??= new Map());
 
 /** Called by the /supplier page every second while it is open. */
@@ -179,14 +179,14 @@ async function nextTurn(contact: Supplier, callOrders: Order[], transcript: Call
     } catch (err) {
       console.warn("[live] every AI model failed this turn:", err instanceof Error ? err.message : err);
     }
-    // With keys set we never answer from the script: it can't follow a real conversation.
-    // Ask them to repeat once; if the AI is still down, promise a call back and end politely.
+    // Only the AI talks: a script can't follow a real conversation. If no model
+    // answered, ask them to repeat once; if it is still down, promise a call back.
     const misses = (busyTurns.get(callId) ?? 0) + 1;
     busyTurns.set(callId, misses);
     return misses < 2 ? { line: BUSY_REPEAT[contact.language], end: false, source: "busy" } : { line: BUSY_CALLBACK[contact.language], end: true, source: "busy" };
   }
-  // No AI key at all (the offline demo): the scripted rules run the call.
-  return { ...ruleTurn(contact.language, ctx, transcript, callId), source: "rules" };
+  // No AI key at all: nothing can hold a conversation, so end politely.
+  return { line: BUSY_CALLBACK[contact.language], end: true, source: "no-key" };
 }
 
 // Turns in a row where no AI model answered, per call.
@@ -212,69 +212,3 @@ const BUSY_CALLBACK: Record<Language, Line> = {
   en: { text: "Sorry, the line isn't clear. We'll call you back shortly. Thank you.", en: "Sorry, the line isn't clear. We'll call you back shortly. Thank you." },
 };
 
-// Deterministic fallback so a live call still works with no LLM key.
-type RuleState = { clarifies: number; readBackDate: string | null; askedPartial: boolean };
-const ruleStates = (g.__liveState ??= new Map());
-
-const WANTS_HUMAN = /manager|insaan|aadmi|person|human|sahab se|seth|मैनेजर|इंसान|आदमी|किसी से बात|मालिक/i;
-const DISPATCHED = /bhej diya|bhej di|dispatch (ho )?gaya|nikal gaya|nikal chuka|already sent|dispatched|भेज दिया|भेज दी|निकल गया|निकल चुका|डिस्पैच हो गया|dispatch हो गया/i;
-const YES = /^(haan|haa|ha\b|ho\b|ji|yes|yeah|sure|sahi|theek|thik|ok|okay|bilkul|हाँ|हां|हो|जी|सही|ठीक|बिल्कुल|নিশ্চয়|হ্যাঁ|হাঁ|ঠিক)/i;
-const NO = /^(nahi|nahin|no\b|galat|नहीं|ना|गलत|नको|না)/i;
-
-// Patients: any of these means a person must call back, now.
-const SYMPTOM = /pain|dard|breath|saans|bleed|khoon|fever|bukhar|chakkar|dizzy|दर्द|सांस|साँस|खून|बुखार|चक्कर|ব্যথা|শ্বাস|জ্বর|রক্ত/i;
-
-function ruleTurn(language: Language, ctx: CallCtx, transcript: CallTurn[], callId: number): { line: Line; end: boolean } {
-  const agent = agentLines(language, ctx);
-  const st: RuleState = ruleStates.get(callId) ?? { clarifies: 0, readBackDate: null, askedPartial: false };
-  ruleStates.set(callId, st);
-  const said = transcript.at(-1)?.text.trim() ?? "";
-  const customer = ctx.variant !== "supply";
-
-  if (WANTS_HUMAN.test(said) || (ctx.variant === "patient" && SYMPTOM.test(said))) return { line: agent.human, end: true };
-
-  if (st.readBackDate) {
-    if (YES.test(said)) return { line: agent.close, end: true };
-    st.readBackDate = null;
-    if (NO.test(said) && !resolveRelativeDate(said)) return { line: agent.clarify, end: false };
-  }
-
-  if (!customer && DISPATCHED.test(said)) return { line: agent.close, end: true };
-
-  const date = resolveRelativeDate(said);
-  if (date) {
-    st.readBackDate = date;
-    return { line: agent.readBack(formatDate(date)), end: false };
-  }
-
-  // A customer's plain "haan" confirms the tiffin / appointment as booked.
-  if (customer && YES.test(said)) return { line: agent.close, end: true };
-
-  if (st.clarifies < 2) {
-    st.clarifies++;
-    const askPartial = !customer && st.clarifies === 2 && !st.askedPartial;
-    if (askPartial) st.askedPartial = true;
-    return { line: askPartial ? agent.partial : agent.clarify, end: false };
-  }
-  return { line: agent.noted, end: true };
-}
-
-/** Outcome used when the LLM can't read the transcript (no key / outage). */
-export function ruleOutcome(transcript: CallTurn[], variant: CallVariant = "supply", dueDate = todayISO()): CallExtraction {
-  const lines = transcript.filter((t) => t.speaker === "supplier").map((t) => t.text);
-  const all = lines.join(" ");
-  const base = { quantityReady: null, reason: null, quote: lines[0] ?? null };
-  if (!lines.length) return { ...base, status: "no_answer", promisedDate: null, reason: "Did not answer", confidence: 1, needsHuman: false };
-  if (variant === "patient" && SYMPTOM.test(all)) return { ...base, status: "unclear", promisedDate: null, reason: "Mentioned a symptom: staff to call back now", confidence: 0.9, needsHuman: true };
-  if (WANTS_HUMAN.test(all)) return { ...base, status: "unclear", promisedDate: null, confidence: 0.9, needsHuman: true };
-  if (variant === "supply" && DISPATCHED.test(all)) return { ...base, status: "dispatched", promisedDate: todayISO(), confidence: 0.8, needsHuman: false };
-  // The last date mentioned wins (they may correct themselves).
-  const date = lines.map((l) => resolveRelativeDate(l)).filter(Boolean).at(-1) ?? null;
-  if (date) return { ...base, status: "confirmed", promisedDate: date, confidence: 0.75, needsHuman: false };
-  if (variant !== "supply" && YES.test(lines[0])) return { ...base, status: "confirmed", promisedDate: dueDate, confidence: 0.8, needsHuman: false };
-  return { ...base, status: "unclear", promisedDate: null, confidence: 0.4, needsHuman: false };
-}
-
-export function forgetRuleState(callId: number) {
-  ruleStates.delete(callId);
-}

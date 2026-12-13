@@ -44,7 +44,7 @@ The buyer says one sentence, for example *"Is hafte due hone wale saare unconfir
 docker compose up --build
 ```
 
-Open <http://localhost:3000>. **No API keys are needed.** Without keys the app runs in **Demo mode** with seed data, simulated supplier calls and browser speech.
+Open <http://localhost:3000>. The app starts with **no API keys**: you can browse the seed orders, trust scores and impact. The assistant and the calls are run by AI only, so without an AI key they say "AI key not set". Add `GEMINI_API_KEY` (and optionally `GROQ_API_KEY`, free) to use them.
 
 | Page | What it is |
 |---|---|
@@ -69,7 +69,7 @@ To enable live providers, copy `.env.example` to `.env` and fill in the keys you
 
 | Variable | Enables |
 |---|---|
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `KIMI_API_KEY`, `ANTHROPIC_API_KEY` | AI models: understanding commands, extracting answers from calls, live call replies. Tried in order Gemini → Groq (free) → Mistral → Kimi → Claude; a busy or failing one is skipped for a while and the next answers. If every model is down, the assistant says so and asks again instead of guessing. With no AI key at all, built-in rules run the whole demo. |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `KIMI_API_KEY`, `ANTHROPIC_API_KEY` | AI models: understanding commands, extracting answers from calls, live call replies. Tried in order Gemini → Groq (free) → Mistral → Kimi → Claude; a busy or failing one is skipped for a while and the next answers. Nothing is answered from keyword rules: if every model is down, the assistant says so and asks again, a live call asks the person to repeat and then promises a call back, and a call that couldn't be read is marked "unclear" for a person. |
 | `SARVAM_API_KEY` | Sarvam AI: Indian-language speech-to-text and text-to-speech |
 | `TWILIO_*` + `PUBLIC_BASE_URL` | Real outbound phone calls and WhatsApp confirmations |
 
@@ -88,7 +88,7 @@ The SQLite database is created and seeded automatically in `.data/`. Use `POST /
 
 - **Next.js 16** (App Router, TypeScript): UI plus backend route handlers in one app
 - **SQLite + Drizzle ORM**: auto-migrated and seeded on first boot
-- **Gemini or Claude** (switchable by env key): intent parsing and structured extraction, with a rule-based offline fallback
+- **Gemini, with Groq, Mistral, Kimi and Claude as backups**: intent parsing, live call replies and structured extraction; AI only, no keyword guessing
 - **Sarvam AI**: Saarika (speech-to-text) and Bulbul (text-to-speech) for Indian languages
 - **Twilio**: programmable voice (turn-based speech calls) and WhatsApp
 - **Tailwind CSS**, Noto Sans (Latin, Devanagari, Tamil, Gujarati)

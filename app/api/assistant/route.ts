@@ -27,11 +27,13 @@ export async function POST(req: Request) {
   if (!text.trim()) return Response.json({ error: "Empty command" }, { status: 400 });
 
   const { intent, source } = await parseIntent(text, { awaitingConfirm, business });
-  const l = intent.replyLanguage === "en" ? "en" : "hi";
+  // No model answered: say so in Hindi and English (we don't guess the language either).
   const reply: AssistantReply =
     source === "busy"
-      ? { kind: "not_understood", say: l === "hi" ? "माफ़ कीजिए, AI अभी थोड़ा busy है। कुछ सेकंड बाद फिर से बोलिए।" : "Sorry, the AI is busy right now. Please say that again in a few seconds." }
-      : respond(intent, tab);
+      ? { kind: "not_understood", say: "माफ़ कीजिए, AI अभी busy है, कुछ सेकंड बाद फिर से बोलिए। Sorry, the AI is busy; please say it again in a few seconds." }
+      : source === "no-key"
+        ? { kind: "not_understood", say: "AI key not set: add GEMINI_API_KEY (or GROQ_API_KEY) to .env to use the assistant." }
+        : respond(intent, tab);
   // `role` tells the dashboard to switch tabs when the command was about the other side.
   // A navigate reply carries its own business and tab.
   const role = reply.kind === "navigate" ? tab.role : reply.kind === "answer" && reply.role ? reply.role : effectiveRole(intent, tab);

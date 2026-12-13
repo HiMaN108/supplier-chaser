@@ -9,7 +9,7 @@ import { roleConfig } from "../business";
 import { lastBrokenPromise, settlePromises } from "../promises";
 import { canPlaceRealCalls } from "../providers";
 import { startRealCall } from "./twilio";
-import { forgetRuleState, isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS, ruleOutcome } from "./live";
+import { isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS } from "./live";
 
 const CONCURRENCY = 3;
 // SIM_SPEED=2 makes simulated calls twice as fast (handy for recording the demo).
@@ -86,11 +86,7 @@ async function runLiveCall(call: Call) {
   while (stateOf() === "talking" && Date.now() - started < MAX_CALL_MS) await wait(500);
   if (stateOf() === "talking") setState(call.id, "done", { endedAt: now() });
 
-  forgetRuleState(call.id);
-  const transcript = db.select({ transcript: calls.transcript }).from(calls).where(eq(calls.id, call.id)).get()?.transcript ?? [];
-  const first = db.select({ dueDate: orders.dueDate }).from(orders).where(inArray(orders.id, call.orderIds)).get();
-  const contact = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
-  await finishCall(call.id, () => ruleOutcome(transcript, callCtx(contact).variant, first?.dueDate ?? todayISO()));
+  await finishCall(call.id);
 }
 
 // ---------- Simulated call ----------
@@ -123,7 +119,7 @@ async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Orde
   if (scenario.kind === "no_answer") {
     await sleep(4000); // rings out
     setState(call.id, "no_answer", { endedAt: now() });
-    await finishCall(call.id, () => noAnswer());
+    await finishCall(call.id);
     return;
   }
 
@@ -156,32 +152,20 @@ async function runSimulatedCall(call: Call, supplier: Supplier, callOrders: Orde
   }
 
   setState(call.id, "done", { endedAt: now() });
-  const t = scenario.truth;
-  await finishCall(call.id, () => ({
-    status: t.status,
-    promisedDate: promised,
-    quantityReady: t.quantityReady ?? null,
-    reason: t.reason ?? null,
-    confidence: t.confidence,
-    quote: scenario.replies[0].line.text,
-    needsHuman: Boolean(t.needsHuman),
-  }));
-}
-
-function noAnswer(): CallExtraction {
-  return { status: "no_answer", promisedDate: null, quantityReady: null, reason: "Did not answer", confidence: 1, quote: null, needsHuman: false };
+  // The AI reads what was said, as it would on a real call.
+  await finishCall(call.id);
 }
 
 // ---------- Outcome ----------
 
 /** Extracts the outcome from the transcript and applies it to orders, tasks and the supplier. */
-export async function finishCall(callId: number, fallback: () => CallExtraction): Promise<CallExtraction> {
+export async function finishCall(callId: number): Promise<CallExtraction> {
   const db = getDb();
   const call = db.select().from(calls).where(eq(calls.id, callId)).get()!;
   const callOrders = db.select().from(orders).where(inArray(orders.id, call.orderIds)).all();
   const contact = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
   const role = roleConfig(contact.business, contact.role);
-  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript, guide: role.outcomeGuide, contactNoun: role.contact.en }, fallback);
+  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript, guide: role.outcomeGuide, contactNoun: role.contact.en });
   console.log(`[calls] call ${callId} → ${result.status} (${source}, confidence ${result.confidence})`);
 
   const ts = now();

@@ -4,7 +4,6 @@ import { LANGUAGES, ORDER_STATUSES } from "../db/schema";
 import { BUSINESS_IDS, BUSINESSES, CONTACT_ROLES, rolesOf, type BusinessId } from "../business";
 import { todayISO } from "../dates";
 import { activeProvider, LlmUnavailableError, structuredWith, type LlmProvider } from "./llm";
-import { ruleBasedIntent } from "./rule-intent";
 
 export const INTENTS = [
   "chase_orders", // call suppliers for a set of orders
@@ -82,28 +81,44 @@ Rules:
 - audience "customer" only when customers, subscribers, patients, bookings or appointments are said. Meals, patients or rupees *at stake* from late supplies are the supplier side.
 - Lower confidence when the transcript looks garbled.`;
 
+/** An empty "didn't understand" intent, used when no model answered. */
+function nothing(): Intent {
+  return {
+    intent: "unknown",
+    dueWithinDays: null,
+    statuses: null,
+    supplierName: null,
+    audience: null,
+    poNumbers: [],
+    reportBy: null,
+    lateThresholdDays: null,
+    replyLanguage: "hi",
+    confidence: 0,
+    targetBusiness: null,
+    trustRank: null,
+    unsupportedWhat: null,
+  };
+}
+
+/**
+ * Understands a spoken command with the AI only: Gemini, then the backups.
+ * Nothing is guessed from keywords. If no model answers, or no key is set,
+ * the caller says so and asks again.
+ */
 export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId } = {}): Promise<{
   intent: Intent;
-  /** "busy": keys are set but no model answered; the caller asks the user to repeat. */
-  source: LlmProvider | "rules" | "busy";
+  /** "busy": keys are set but no model answered. "no-key": no AI key at all. */
+  source: LlmProvider | "busy" | "no-key";
 }> {
-  // Short yes/no answers to a pending plan don't need a model call.
-  const quick = ruleBasedIntent(text);
-  if (opts.awaitingConfirm && (quick.intent === "confirm" || quick.intent === "cancel")) {
-    return { intent: quick, source: "rules" };
-  }
-
-  // No key at all: the rule parser handles everything.
-  if (!activeProvider()) return { intent: quick, source: "rules" };
+  if (!activeProvider()) return { intent: nothing(), source: "no-key" };
 
   try {
-    // Gemini, then Kimi if Gemini is busy; rules answer if both are slow or down.
     const { data: intent, provider } = await structuredWith({
       schema: IntentSchema,
       system: SYSTEM,
       timeoutMs: 8_000, // someone is waiting on the reply
       user: [
-        `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}`,
+        `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?' — a yes is confirm, a no or stop is cancel." : ""}`,
         opts.business ? businessLine(opts.business) : "",
         `Command: "${text}"`,
       ].filter(Boolean).join("\n"),
@@ -112,8 +127,7 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
   } catch (err) {
     if (err instanceof LlmUnavailableError) console.warn(`[intent] ${err.message}; asking to repeat`);
     else console.error(`[intent] AI failed, asking to repeat:`, err);
-    // With keys set we don't guess from keywords: the user is asked to say it again.
-    return { intent: { ...quick, intent: "unknown", confidence: 0 }, source: "busy" };
+    return { intent: nothing(), source: "busy" };
   }
 }
 

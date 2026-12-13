@@ -357,15 +357,15 @@ export function VoiceAssistant({
   );
 }
 
-/** "Understood by Gemini · voice by Sarvam", or which fallback answered. */
+/** "Understood by Gemini · voice by Sarvam", or which backup answered. */
 function SourceNote({ source, speech }: { source: string; speech: string }) {
-  if (source === "busy") return <p className="px-1 text-[11px] text-amber-700">⏳ Every AI model was busy: nothing was guessed · voice by {speech}</p>;
-  const rules = source === "rules";
-  const backup = source === "groq" || source === "mistral" || source === "kimi" || source === "claude";
-  const who = rules ? "built-in rules (no AI key)" : source === "groq" ? "Groq (Gemini busy)" : source === "mistral" ? "Mistral (Gemini busy)" : source === "kimi" ? "Kimi (Gemini busy)" : source === "claude" ? "Claude (backup)" : "Gemini";
+  if (source === "busy") return <p className="px-1 text-[11px] text-amber-700">⏳ Every AI model was busy, so nothing was guessed · voice by {speech}</p>;
+  if (source === "no-key") return <p className="px-1 text-[11px] text-amber-700">🔑 No AI key set · voice by {speech}</p>;
+  const backup = source !== "gemini";
+  const who = source === "groq" ? "Groq (Gemini busy)" : source === "mistral" ? "Mistral (Gemini busy)" : source === "kimi" ? "Kimi (Gemini busy)" : source === "claude" ? "Claude (backup)" : "Gemini";
   return (
-    <p className={`px-1 text-[11px] ${rules || backup ? "text-amber-700" : "text-mute"}`}>
-      {rules ? "⚙️" : "🧠"} Understood by {who} · voice by {speech}
+    <p className={`px-1 text-[11px] ${backup ? "text-amber-700" : "text-mute"}`}>
+      🧠 Understood by {who} · voice by {speech}
     </p>
   );
 }

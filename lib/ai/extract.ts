@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { CallExtraction, CallTurn, Order } from "../db/schema";
-import { diffDays, resolveRelativeDate, todayISO } from "../dates";
+import { diffDays, todayISO } from "../dates";
 import { activeProvider, LlmUnavailableError, structuredWith } from "./llm";
 
 const ExtractionSchema = z.object({
@@ -33,10 +33,11 @@ export type ExtractContext = {
   contactNoun: string;
 };
 
-export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction): Promise<{ result: CallExtraction; source: string }> {
+export async function extractOutcome(ctx: ExtractContext): Promise<{ result: CallExtraction; source: string }> {
   const supplierSpoke = ctx.transcript.some((t) => t.speaker === "supplier");
   if (!supplierSpoke) {
-    return { result: { status: "no_answer", promisedDate: null, quantityReady: null, reason: null, confidence: 1, quote: null, needsHuman: false }, source: "rules" };
+    // Nobody spoke: a fact, not a guess.
+    return { result: { status: "no_answer", promisedDate: null, quantityReady: null, reason: null, confidence: 1, quote: null, needsHuman: false }, source: "no-answer" };
   }
 
   if (activeProvider()) {
@@ -59,28 +60,23 @@ export async function extractOutcome(ctx: ExtractContext, fallback: () => CallEx
       });
       return { result: applySafetyRules(raw, ctx), source: provider };
     } catch (err) {
-      if (err instanceof LlmUnavailableError) console.warn(`[extract] ${err.message}; using fallback`);
-      else console.error("[extract] LLM failed, using fallback:", err);
+      if (err instanceof LlmUnavailableError) console.warn(`[extract] ${err.message}; marking unclear`);
+      else console.error("[extract] AI failed, marking unclear:", err);
     }
   }
-  // Keys set but every model failed (after retries): don't guess from keywords.
-  // Mark it unclear so a person reads the transcript; the order is followed up.
-  if (activeProvider()) {
-    return { result: { status: "unclear", promisedDate: null, quantityReady: null, reason: "AI was busy and couldn't read this call; check the transcript", confidence: 0, quote: null, needsHuman: false }, source: "busy" };
-  }
-  // No AI key at all (the offline demo): the rules read the call.
-  return { result: applySafetyRules(fallback(), ctx), source: "rules" };
+  // Only the AI reads calls. If none answered (or no key is set), don't guess:
+  // mark it unclear so a person reads the transcript, and the order is followed up.
+  const why = activeProvider() ? "AI was busy and couldn't read this call; check the transcript" : "No AI key set, so this call wasn't read; check the transcript";
+  return { result: { status: "unclear", promisedDate: null, quantityReady: null, reason: why, confidence: 0, quote: null, needsHuman: false }, source: activeProvider() ? "busy" : "no-key" };
 }
 
 /** Guard-rails applied to every extraction, whatever produced it. */
 export function applySafetyRules(e: CallExtraction, ctx: ExtractContext): CallExtraction {
   const out = { ...e };
-  // Validate the date; try the deterministic parser on the supplier's words if missing.
+  // These checks only ever make a result more careful; they never invent an answer.
   if (out.promisedDate && !/^\d{4}-\d{2}-\d{2}$/.test(out.promisedDate)) out.promisedDate = null;
-  if (!out.promisedDate && out.status !== "unclear" && out.status !== "no_answer") {
-    const said = ctx.transcript.filter((t) => t.speaker === "supplier").map((t) => t.textEn ?? t.text).join(" ");
-    out.promisedDate = resolveRelativeDate(said);
-  }
+  // A confirmation or delay with no clear date isn't one.
+  if (!out.promisedDate && (out.status === "confirmed" || out.status === "delayed")) out.status = "unclear";
   if (out.needsHuman) out.status = "unclear";
   // "Ready early" only makes sense for a partial shipment.
   const smallest = Math.min(...ctx.orders.map((o) => o.quantity));

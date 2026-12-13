@@ -102,7 +102,7 @@ const RISKS = [
   { r: "Suppliers may not trust an AI caller.", m: "It introduces itself as the buyer’s assistant, is short and polite, and hands over to a human the moment they ask." },
   { r: "Speech and meaning can be misheard.", m: "Dates and quantities are read back. Low-confidence answers become “unclear” with the original quote, never a guess." },
   { r: "Telecom rules in India (KYC, registered numbers).", m: "Use an Indian provider with a verified business number for production. The prototype uses a browser line meanwhile." },
-  { r: "Cost per call and per AI request.", m: "Short calls, small fast models and rule-based fallbacks keep the cost per chase low. We will measure the real number in the pilot." },
+  { r: "Cost per call and per AI request.", m: "Short calls, small fast models and a chain of backup models (with free tiers first) keep the cost per chase low. We will measure the real number in the pilot." },
 ];
 
 export default function VisionPage() {
