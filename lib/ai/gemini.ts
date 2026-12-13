@@ -39,6 +39,7 @@ export async function geminiStructured<S extends z.ZodType>(opts: {
   user: string;
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
+  timeoutMs?: number;
 }): Promise<z.infer<S>> {
   const response = await getClient().models.generateContent({
     model: GEMINI_MODEL,
@@ -49,7 +50,7 @@ export async function geminiStructured<S extends z.ZodType>(opts: {
       responseJsonSchema: geminiSchema(opts.schema),
       maxOutputTokens: opts.maxTokens ?? 4000,
       thinkingConfig: { thinkingLevel: opts.effort === "high" ? ThinkingLevel.HIGH : ThinkingLevel.LOW },
-      abortSignal: AbortSignal.timeout(12_000), // voice turn: fail fast, rules take over
+      abortSignal: AbortSignal.timeout(opts.timeoutMs ?? 12_000), // voice turn: fail fast, rules take over
     },
   });
 

@@ -33,13 +33,13 @@ export type ExtractContext = {
   contactNoun: string;
 };
 
-export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction): Promise<{ result: CallExtraction; source: string }> {
+export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction, opts: { rulesOnly?: boolean } = {}): Promise<{ result: CallExtraction; source: string }> {
   const supplierSpoke = ctx.transcript.some((t) => t.speaker === "supplier");
   if (!supplierSpoke) {
     return { result: { status: "no_answer", promisedDate: null, quantityReady: null, reason: null, confidence: 1, quote: null, needsHuman: false }, source: "rules" };
   }
 
-  const provider = activeProvider();
+  const provider = opts.rulesOnly ? null : activeProvider();
   if (provider) {
     try {
       const today = todayISO();

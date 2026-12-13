@@ -20,6 +20,23 @@ const TOMORROW = /\b(kal tak|kal ke|kal ka|kal ki|tomorrow)\b/;
 const NOT_CONFIRMED = /\b(confirm nahi|not confirmed|unconfirmed|pending|bina confirm|jawab nahi)\b/;
 const CUSTOMERS = /\b(customers?|grahak|patients?|mareez|marij|appointments?|subscribers?|tiffin wale)\b|ग्राहक|मरीज़|मरीज|অ্যাপয়েন্টমেন্ট|রোগী/;
 const SUPPLIERS = /\b(suppliers?|vendors?|distributors?|stock|medicine|dawai|dawa|sabzi wale|maal)\b|सप्लायर|वेंडर|दवाई/;
+const HELP = /\b(help|madad|what can you do|what do you do|kya kar sakti|kya kar sakte|kya karti ho|kaise use|how (do i|to) use)\b|मदद/;
+const GREETING = /^(hi|hello|hey|namaste|namaskar|hii+|good (morning|afternoon|evening))\b/;
+const NAVIGATE = /\b(open|kholo|khol do|switch|go to|jao|dikhao|show me|le chalo)\b|खोलो|दिखाओ/;
+const BIZ: [RegExp, NonNullable<Intent["targetBusiness"]>][] = [
+  [/\b(clinic|hospital|pharmacy|dawakhana|doctor)\b|क्लिनिक/, "clinic"],
+  [/\b(tiffin|tifin|kitchen|dabba|meals?)\b|टिफिन/, "tiffin"],
+  [/\b(auto|factory|auto ?parts|plant)\b|फैक्ट्री/, "auto"],
+];
+const TRUST = /\b(trust|reliable|unreliable|bharosa|bharose|bharosemand|worst|best|sabse kharab|sabse accha|sabse acha|stop working|drop|replace|bekar|dependable)\b|भरोसा/;
+const BEST = /\b(best|most reliable|sabse accha|sabse acha|bharosemand|dependable)\b/;
+// Things we have no data for, or can't do yet. Better to say so than to call everyone.
+const UNSUPPORTED: [RegExp, string][] = [
+  [/\b(cheap|cheapest|sasta|saste|sabse sasta|price|prices|rate|rates|quotation|quote|discount)\b/, "compare supplier prices"],
+  [/\b(pay|payment|paisa bhejo|invoice|bill|gst)\b/, "handle payments or invoices"],
+  [/\b(cancel|reschedule|postpone|shift)\b.*\b(appointment|booking|order|tiffin|subscription|visit)\b|\b(appointment|booking|order|tiffin|subscription|visit)\b.*\b(cancel|reschedule|postpone|shift)\b/, "cancel or reschedule bookings"],
+  [/\b(new order|place (an |a )?order|order (de|kar) do|naya order)\b/, "place new orders"],
+];
 const NOON = /\b(dopahar|noon|12 baje|bara baje)\b|दोपहर/;
 const DEVANAGARI = /[ऀ-ॿ]/;
 const TAMIL = /[஀-௿]/;
@@ -69,6 +86,9 @@ export function ruleBasedIntent(text: string): Intent {
     lateThresholdDays: null,
     replyLanguage: detectLanguage(original),
     confidence: 0.6,
+    targetBusiness: null,
+    trustRank: null,
+    unsupportedWhat: null,
   };
 
   const late = t.match(/(\d+)\s*(din|days?)\s*(se zyada|se jyada|more|late)/);
@@ -79,6 +99,19 @@ export function ruleBasedIntent(text: string): Intent {
     if (has(t, CANCEL)) return { ...base, intent: "cancel", confidence: 0.9 };
     if (has(t, CONFIRM)) return { ...base, intent: "confirm", confidence: 0.9 };
   }
+
+  for (const [re, what] of UNSUPPORTED) {
+    if (has(t, re)) return { ...base, intent: "unsupported", unsupportedWhat: what, confidence: 0.8 };
+  }
+
+  if (has(t, HELP) || (has(t, GREETING) && words.length <= 6 && !has(t, CALL))) return { ...base, intent: "help", confidence: 0.85 };
+
+  if (has(t, NAVIGATE)) {
+    const biz = BIZ.find(([re]) => has(t, re))?.[1] ?? null;
+    if (biz || pos.length || base.audience) return { ...base, intent: "navigate", targetBusiness: biz, confidence: 0.8 };
+  }
+
+  if (has(t, TRUST) && !has(t, CALL)) return { ...base, intent: "trust", trustRank: has(t, BEST) ? "best" : "worst", confidence: 0.75 };
 
   if (has(t, WHATSAPP)) {
     return {

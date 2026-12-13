@@ -33,9 +33,16 @@ let cooldownUntil = 0;
 
 export class LlmUnavailableError extends Error {}
 
+/** For the health check and the dashboard: is the LLM resting after an error? */
+export function llmCoolingDown(): boolean {
+  return Date.now() < cooldownUntil;
+}
+
 function retryAfterMs(err: unknown): number | null {
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number })?.status;
+  // Overloaded (503): back off briefly so the next voice turns don't wait on it too.
+  if (status === 503 || /"code":\s*503|UNAVAILABLE|overloaded/i.test(msg)) return 15_000;
   if (status !== 429 && !/"code":\s*429|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg)) return null;
   const secs = msg.match(/retry in ([\d.]+)s/i)?.[1] ?? msg.match(/"retryDelay":\s*"(\d+)s"/)?.[1];
   return Math.min(Number(secs ?? 30) * 1000, 120_000);
@@ -47,6 +54,8 @@ export async function structured<S extends z.ZodType>(opts: {
   user: string;
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
+  /** Give up after this long and let the rules answer (Gemini only). */
+  timeoutMs?: number;
 }): Promise<z.infer<S>> {
   const provider = activeProvider();
   if (!provider) throw new LlmUnavailableError("No LLM key set");
@@ -57,7 +66,7 @@ export async function structured<S extends z.ZodType>(opts: {
     const wait = retryAfterMs(err);
     if (wait !== null) {
       cooldownUntil = Date.now() + wait;
-      throw new LlmUnavailableError(`${provider} rate-limited for ${Math.round(wait / 1000)}s`);
+      throw new LlmUnavailableError(`${provider} unavailable, rules answer for the next ${Math.round(wait / 1000)}s`);
     }
     throw err;
   }

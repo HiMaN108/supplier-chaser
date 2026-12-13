@@ -2,7 +2,8 @@ import "server-only";
 import type { Language, OrderStatus } from "./db/schema";
 import type { Intent } from "./ai/intent";
 import { isAtRisk, listOrders, type OrderWithSupplier, type Scope } from "./orders";
-import { refDigits, roleConfig, rolesOf, type ContactRole } from "./business";
+import { BUSINESSES, refDigits, roleConfig, rolesOf, type BusinessId, type ContactRole } from "./business";
+import { formatStake } from "./impact";
 import type { Trust } from "./trust-rules";
 import { todayStats } from "./stats";
 import { formatDuration } from "./time-saved";
@@ -31,7 +32,8 @@ export type Plan = {
 
 export type AssistantReply =
   | { kind: "plan"; say: string; plan: Plan }
-  | { kind: "answer"; say: string; orderIds?: number[] }
+  | { kind: "answer"; say: string; orderIds?: number[]; role?: ContactRole }
+  | { kind: "navigate"; say: string; business?: BusinessId; role?: ContactRole; orderId?: number }
   | { kind: "choose"; say: string; options: { supplierId: number; name: string; city: string }[]; intent: Intent }
   | { kind: "confirm" }
   | { kind: "cancel"; say: string }
@@ -84,7 +86,25 @@ const T = {
     l === "hi" ? `${count} ${n.hi} को WhatsApp मैसेज तैयार है। (WhatsApp फ़ीचर जल्द आ रहा है।)` : `WhatsApp messages for ${count} ${count === 1 ? n.one : n.many} are ready. (WhatsApp sending arrives in the next build.)`,
   cancel: (l: L) => (l === "hi" ? "ठीक है, रोक दिया।" : "Okay, cancelled."),
   notUnderstood: (l: L, n: Nouns) =>
-    l === "hi" ? `माफ़ कीजिए, समझ नहीं पाई। जैसे बोलिए: "${n.example}"।` : `Sorry, I didn't get that. Try: "${n.example}".`,
+    l === "hi"
+      ? `माफ़ कीजिए, समझ नहीं पाई। जैसे बोलिए: "${n.example}", या "क्या रिस्क में है?"। "help" बोलें तो सब बताऊँगी।`
+      : `Sorry, I didn't get that. Try "${n.example}" or "what's at risk?". Say "help" to hear everything I can do.`,
+  help: (l: L, n: Nouns, biz: string) =>
+    l === "hi"
+      ? `मैं ${biz} के लिए ${n.hi} को फ़ोन करती हूँ, उनकी भाषा में। बोलिए: "${n.example}", "क्या रिस्क में है?", "PO 4521 का स्टेटस", "सबसे भरोसेमंद सप्लायर कौन?", "आज का समरी", या "क्लिनिक खोलो"।`
+      : `I phone your ${n.many} for ${biz}, in their own language, and remember what they promised. Try: "${n.example}", "what's at risk?", "status of PO 4521", "which supplier is least reliable?", "today's summary", or "open the clinic".`,
+  unsupported: (l: L, what: string) =>
+    l === "hi"
+      ? `माफ़ कीजिए, यह अभी मैं नहीं कर सकती (${what})। अंदाज़े से न किसी को कॉल करूँगी, न कुछ बदलूँगी। मैं कॉल, स्टेटस, रिस्क, भरोसा स्कोर और समरी में मदद कर सकती हूँ।`
+      : `Sorry, I can't ${what} yet, so I won't guess, call anyone or change anything. I can chase orders, check status and risk, rank suppliers by trust, and give you a summary.`,
+  trust: (l: L, rank: "worst" | "best", items: string[]) =>
+    items.length === 0
+      ? l === "hi" ? "अभी किसी सप्लायर का भरोसा स्कोर नहीं है।" : "No supplier has a trust score yet."
+      : rank === "worst"
+        ? l === "hi" ? `सबसे कम भरोसेमंद: ${items.join("; ")}। इनका बैकअप सप्लायर तैयार रखें।` : `Least reliable: ${items.join("; ")}. Keep a backup supplier ready for these.`
+        : l === "hi" ? `सबसे भरोसेमंद: ${items.join("; ")}।` : `Most reliable: ${items.join("; ")}.`,
+  opening: (l: L, what: string) => (l === "hi" ? `${what} खोल रही हूँ।` : `Opening ${what}.`),
+  atStakeTotal: (l: L, total: string) => (l === "hi" ? ` कुल ${total} दांव पर।` : ` In total ${total} at stake.`),
 };
 
 // ---------- Matching ----------
@@ -198,10 +218,50 @@ export function respond(intent: Intent, tab: Scope, opts: { chosenSupplierId?: n
     }
 
     case "list_risky": {
-      // Biggest impact first, and say what is at stake for the top ones.
-      const risky = all.filter((o) => isAtRisk(o, today)).sort((a, b) => b.impact.atStake - a.impact.atStake);
-      const items = risky.map((o, i) => (i < 2 && o.impact.atStake > 0 ? `${T.status(l, n, o)} (${o.impact.headline})` : T.status(l, n, o)));
-      return { kind: "answer", say: T.risky(l, items), orderIds: risky.map((o) => o.id) };
+      // Biggest impact first, and say what is at stake for the top ones. If the open
+      // tab has nothing at risk but the other side does, answer for that side instead.
+      const sides = [scope.role, ...rolesOf(scope.business).filter((r) => r !== scope.role && !intent.audience)];
+      for (const side of sides) {
+        const sc: Scope = { business: scope.business, role: side };
+        const sn = side === scope.role ? n : nounsFor(sc);
+        const risky = (side === scope.role ? all : listOrders(sc)).filter((o) => isAtRisk(o, today)).sort((a, b) => b.impact.atStake - a.impact.atStake);
+        if (!risky.length) continue;
+        const items = risky.map((o, i) => (i < 2 && o.impact.atStake > 0 ? `${T.status(l, sn, o)} (${o.impact.headline})` : T.status(l, sn, o)));
+        const total = risky.reduce((sum, o) => sum + o.impact.atStake, 0);
+        const unit = roleConfig(sc.business, side).impact.unit;
+        const say = T.risky(l, items) + (total > 0 ? T.atStakeTotal(l, formatStake(total, unit)) : "");
+        return { kind: "answer", say, orderIds: risky.map((o) => o.id), role: side };
+      }
+      return { kind: "answer", say: T.risky(l, []), orderIds: [] };
+    }
+
+    case "help":
+      return { kind: "answer", say: T.help(l, n, BUSINESSES[scope.business].name) };
+
+    case "unsupported":
+      return { kind: "answer", say: T.unsupported(l, intent.unsupportedWhat?.trim() || (l === "hi" ? "यह काम" : "do that")) };
+
+    case "trust": {
+      // Trust is scored for suppliers only, whatever tab is open.
+      const sc: Scope = { business: scope.business, role: "supplier" };
+      const bySupplier = new Map<number, OrderWithSupplier>();
+      for (const o of listOrders(sc)) if (o.trust && !bySupplier.has(o.supplierId)) bySupplier.set(o.supplierId, o);
+      const rank = intent.trustRank ?? "worst";
+      const ranked = [...bySupplier.values()].sort((a, b) => (rank === "worst" ? a.trust!.score - b.trust!.score : b.trust!.score - a.trust!.score)).slice(0, 3);
+      const items = ranked.map((o) => `${o.supplier.name} (${o.trust!.score}/100, ${o.trust!.label})`);
+      return { kind: "answer", say: T.trust(l, rank, items), orderIds: listOrders(sc).filter((o) => ranked.some((r) => r.supplierId === o.supplierId)).map((o) => o.id), role: "supplier" };
+    }
+
+    case "navigate": {
+      if (intent.poNumbers.length) {
+        const order = all.find((o) => sameRef(intent.poNumbers, o.poNumber)) ?? rolesOf(scope.business).flatMap((r) => (r === scope.role ? [] : listOrders({ business: scope.business, role: r }))).find((o) => sameRef(intent.poNumbers, o.poNumber));
+        if (!order) return { kind: "answer", say: T.notFound(l, intent.poNumbers.join(", ")) };
+        return { kind: "navigate", say: T.opening(l, order.poNumber), orderId: order.id };
+      }
+      const biz = intent.targetBusiness ?? scope.business;
+      const role = intent.audience && rolesOf(biz).includes(intent.audience) ? intent.audience : biz === scope.business ? scope.role : "supplier";
+      const what = biz === scope.business ? roleConfig(biz, role).contacts.en.toLowerCase() : BUSINESSES[biz].name;
+      return { kind: "navigate", say: T.opening(l, what), business: biz, role };
     }
 
     case "order_status": {

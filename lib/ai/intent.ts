@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { LANGUAGES, ORDER_STATUSES } from "../db/schema";
-import { BUSINESSES, CONTACT_ROLES, rolesOf, type BusinessId } from "../business";
+import { BUSINESS_IDS, BUSINESSES, CONTACT_ROLES, rolesOf, type BusinessId } from "../business";
 import { todayISO } from "../dates";
 import { activeProvider, LlmUnavailableError, structured } from "./llm";
 import { ruleBasedIntent } from "./rule-intent";
@@ -14,7 +14,11 @@ export const INTENTS = [
   "send_whatsapp", // send WhatsApp to suppliers of matching orders
   "summary", // overall summary
   "confirm", // yes / start
-  "cancel", // no / stop
+  "cancel", // no / stop: only the assistant's own proposed plan
+  "help", // what can you do / hello
+  "navigate", // switch business or tab, open an order
+  "trust", // which suppliers are (un)reliable
+  "unsupported", // a real request we can't do yet (prices, payments, cancelling a booking)
   "unknown",
 ] as const;
 
@@ -39,6 +43,12 @@ export const IntentSchema = z.object({
   lateThresholdDays: z.number().int().nullable().describe("Flag orders late by more than N days, if mentioned."),
   replyLanguage: z.enum(LANGUAGES).describe("Language the buyer mainly spoke. Hinglish counts as 'hi'."),
   confidence: z.number().describe("0-1: how sure you are about the intent and its fields."),
+  targetBusiness: z
+    .enum(BUSINESS_IDS)
+    .nullable()
+    .describe("navigate only: the business to open. 'auto' = auto parts / factory, 'tiffin' = tiffin / kitchen, 'clinic' = clinic / pharmacy / hospital. null otherwise."),
+  trustRank: z.enum(["worst", "best"]).nullable().describe("trust only: 'worst' for unreliable / risky / drop, 'best' for most reliable. null otherwise."),
+  unsupportedWhat: z.string().nullable().describe("unsupported only: what they asked for, in 3-6 English words, e.g. 'compare supplier prices'. null otherwise."),
 });
 
 export type Intent = z.infer<typeof IntentSchema>;
@@ -56,6 +66,10 @@ Map the command to one intent:
 - summary: overall picture, including how much time was saved today ("aaj ka summary batao", "aaj kitna time bacha?").
 - confirm: agreeing to a proposed plan ("haan", "shuru karo", "ok go ahead", "chalo").
 - cancel: stopping ("ruko", "nahi", "cancel", "band karo").
+- help: greetings or asking what the assistant can do ("hello", "kya kar sakti ho?", "help").
+- navigate: open a business, a tab or an order ("clinic kholo", "switch to tiffin", "PO 4521 kholo", "patients dikhao").
+- trust: which suppliers are reliable or not ("sabse unreliable supplier kaun hai?", "which supplier should I stop working with?").
+- unsupported: a real request the assistant cannot do. It has NO price, rate, payment, quality or invoice data, and it cannot cancel, reschedule or create orders, bookings or appointments. ("call the cheapest supplier", "Rina ka appointment cancel karo", "payment bhejo").
 - unknown: anything else.
 
 Rules:
@@ -63,9 +77,12 @@ Rules:
 - "this week" / "is hafte" means dueWithinDays 7; "aaj" 0; "kal tak" 1.
 - Normalise PO numbers to "PO-<digits>". Spoken digits like "char paanch do ek" mean 4521.
 - If a field is not mentioned, use null (or [] for poNumbers). Never invent supplier names.
+- "cancel" ONLY means stopping the assistant's own proposed plan or calls. Cancelling or rescheduling an order, booking or appointment is "unsupported".
+- Never use chase_orders for a request that depends on something the assistant can't know (price, quality, distance): that is "unsupported".
+- audience "customer" only when customers, subscribers, patients, bookings or appointments are said. Meals, patients or rupees *at stake* from late supplies are the supplier side.
 - Lower confidence when the transcript looks garbled.`;
 
-export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId } = {}): Promise<{
+export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId; rulesOnly?: boolean } = {}): Promise<{
   intent: Intent;
   source: "gemini" | "claude" | "rules";
 }> {
@@ -75,13 +92,15 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     return { intent: quick, source: "rules" };
   }
 
-  const provider = activeProvider();
+  // "AI off" on the dashboard, or no key: the rule parser handles everything.
+  const provider = opts.rulesOnly ? null : activeProvider();
   if (!provider) return { intent: quick, source: "rules" };
 
   try {
     const intent = await structured({
       schema: IntentSchema,
       system: SYSTEM,
+      timeoutMs: 6_000, // someone is waiting on the reply; rules answer if Gemini is slow
       user: [
         `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}`,
         opts.business ? businessLine(opts.business) : "",

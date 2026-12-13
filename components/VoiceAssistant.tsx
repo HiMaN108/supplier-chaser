@@ -25,19 +25,25 @@ const STARTING: Record<"hi" | "en", (n: number) => string> = {
 
 export function VoiceAssistant({
   sarvam,
+  ai = true,
   business,
   role,
   onRole,
+  onNavigate,
   onHighlight,
   onCallsQueued,
   announcement,
 }: {
   sarvam: boolean;
+  /** False when "AI off" is on: commands go to the rule parser. */
+  ai?: boolean;
   /** The business and tab open on the dashboard; commands are scoped to them. */
   business: BusinessId;
   role: ContactRole;
   /** The command was about the other side (e.g. "call the patients"): switch tabs. */
   onRole: (role: ContactRole) => void;
+  /** "Open the clinic", "PO 4521 kholo". */
+  onNavigate: (to: { business?: BusinessId; role?: ContactRole; orderId?: number }) => void;
   onHighlight: (ids: number[]) => void;
   onCallsQueued: (batchId: string, language: Language) => void;
   /** Text to speak when it changes (e.g. the batch summary). */
@@ -54,6 +60,8 @@ export function VoiceAssistant({
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Who understood the last command: shown under the reply, so the fallback is visible.
+  const [source, setSource] = useState<string | null>(null);
   const failures = useRef(0);
   const replyLang = useRef<Language>("hi");
 
@@ -89,7 +97,7 @@ export function VoiceAssistant({
       const res = await fetch("/api/chase/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ suppliers: p.suppliers.map((s) => ({ supplierId: s.supplierId, orderIds: s.orders.map((o) => o.id) })) }),
+        body: JSON.stringify({ ai, suppliers: p.suppliers.map((s) => ({ supplierId: s.supplierId, orderIds: s.orders.map((o) => o.id) })) }),
       });
       if (!res.ok) throw new Error("Could not start calls");
       const { batchId } = (await res.json()) as { batchId: string };
@@ -101,7 +109,7 @@ export function VoiceAssistant({
     } finally {
       setThinking(false);
     }
-  }, [onCallsQueued, say, setPlan]);
+  }, [ai, onCallsQueued, say, setPlan]);
 
   const cancelPlan = useCallback(async (spoken?: string) => {
     setPlan(null);
@@ -138,9 +146,14 @@ export function VoiceAssistant({
         case "not_understood":
           await say(reply.say);
           return false;
+        case "navigate":
+          await cancelPlan();
+          await say(reply.say);
+          onNavigate({ business: reply.business, role: reply.role, orderId: reply.orderId });
+          return false;
       }
     },
-    [cancelPlan, onHighlight, say, setPlan, startCalls],
+    [cancelPlan, onHighlight, onNavigate, say, setPlan, startCalls],
   );
 
   const send = useCallback(
@@ -153,10 +166,11 @@ export function VoiceAssistant({
         const res = await fetch("/api/assistant", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, awaitingConfirm: Boolean(planRef.current), business, role, ...extra }),
+          body: JSON.stringify({ text, awaitingConfirm: Boolean(planRef.current), business, role, ai, ...extra }),
         });
         if (!res.ok) throw new Error("Assistant is unavailable");
-        const data = (await res.json()) as { reply: AssistantReply; intent: Intent; role?: ContactRole };
+        const data = (await res.json()) as { reply: AssistantReply; intent: Intent; role?: ContactRole; source?: string };
+        setSource(data.source ?? null);
         replyLang.current = data.intent.replyLanguage;
         if (data.role && data.role !== role) onRole(data.role);
         setThinking(false);
@@ -168,7 +182,7 @@ export function VoiceAssistant({
         setThinking(false);
       }
     },
-    [business, handleReply, onRole, role],
+    [ai, business, handleReply, onRole, role],
   );
 
   const accept = useCallback(
@@ -279,6 +293,7 @@ export function VoiceAssistant({
                 <p className="text-right text-mute">“{lastUser.text}”</p>
               ) : null}
               {lastAssistant && <p className="rounded-xl bg-lav/50 px-3 py-2 text-ink">{lastAssistant.text}</p>}
+              {lastAssistant && source && source !== "choice" && <SourceNote source={source} ai={ai} speech={sarvam && ai ? "Sarvam" : "browser"} />}
             </div>
           )}
           {error && <p className="w-full rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-700">{error}</p>}
@@ -342,5 +357,16 @@ export function VoiceAssistant({
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Understood by Gemini · voice by Sarvam", or which fallback answered. */
+function SourceNote({ source, ai, speech }: { source: string; ai: boolean; speech: string }) {
+  const rules = source === "rules";
+  const who = rules ? (ai ? "rules (AI didn't answer in time)" : "rules, AI off") : source === "claude" ? "Claude" : "Gemini";
+  return (
+    <p className={`px-1 text-[11px] ${rules ? "text-amber-700" : "text-mute"}`}>
+      {rules ? "⚙️" : "🧠"} Understood by {who} · voice by {speech}
+    </p>
   );
 }

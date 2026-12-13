@@ -9,6 +9,7 @@ import { roleConfig } from "../business";
 import { lastBrokenPromise, settlePromises } from "../promises";
 import { canPlaceRealCalls } from "../providers";
 import { startRealCall } from "./twilio";
+import { isRulesOnly } from "../ai/mode";
 import { forgetRuleState, isPhoneOnline, MAX_CALL_MS, RING_TIMEOUT_MS, ruleOutcome } from "./live";
 
 const CONCURRENCY = 3;
@@ -181,7 +182,7 @@ export async function finishCall(callId: number, fallback: () => CallExtraction)
   const callOrders = db.select().from(orders).where(inArray(orders.id, call.orderIds)).all();
   const contact = db.select().from(suppliers).where(eq(suppliers.id, call.supplierId)).get()!;
   const role = roleConfig(contact.business, contact.role);
-  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript, guide: role.outcomeGuide, contactNoun: role.contact.en }, fallback);
+  const { result, source } = await extractOutcome({ orders: callOrders, transcript: call.transcript, guide: role.outcomeGuide, contactNoun: role.contact.en }, fallback, { rulesOnly: isRulesOnly(call.batchId) });
   console.log(`[calls] call ${callId} → ${result.status} (${source}, confidence ${result.confidence})`);
 
   const ts = now();

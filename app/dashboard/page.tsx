@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CallBoard } from "@/components/CallBoard";
 import { Logo } from "@/components/site/Logo";
 import { Sticker } from "@/components/site/Sticker";
@@ -19,6 +20,7 @@ import type { Language } from "@/lib/db/schema";
 import { BUSINESS_IDS, BUSINESSES, DEFAULT_BUSINESS, isBusinessId, isContactRole, roleConfig, rolesOf, type BusinessId, type ContactRole } from "@/lib/business";
 
 const SCOPE_KEY = "dashboard-scope";
+const AI_KEY = "dashboard-ai";
 
 /** Business from ?b= (shareable demo links), else the last one used. */
 function savedScope(): { business: BusinessId; role: ContactRole } {
@@ -44,11 +46,24 @@ export default function Home() {
   const [scope, setScope] = useState<{ business: BusinessId; role: ContactRole } | null>(null);
   const [filter, setFilter] = useState<OrderFilter>("all");
   const [query, setQuery] = useState("");
+  // "AI off": Gemini and Sarvam are skipped for this browser's commands and calls,
+  // so anyone can see the rule-based fallback and browser speech take over.
+  const [aiOn, setAiOn] = useState(true);
+  const toggleAi = () =>
+    setAiOn((on) => {
+      try {
+        localStorage.setItem(AI_KEY, on ? "off" : "on");
+      } catch {}
+      return !on;
+    });
 
   useEffect(() => {
     // The URL and localStorage only exist after mount (the page is prerendered).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setScope(savedScope());
+    try {
+      setAiOn(localStorage.getItem(AI_KEY) !== "off");
+    } catch {}
     fetch("/api/health")
       .then((r) => r.json())
       .then((d) => setProviders(d.providers))
@@ -106,6 +121,15 @@ export default function Home() {
   const pickRole = (r: ContactRole) => scope && r !== scope.role && switchTo({ business: business.id, role: r }, true);
   // The assistant routed a command to the other tab ("call the patients").
   const onRole = useCallback((r: ContactRole) => setScope((cur) => (cur ? { ...cur, role: r } : cur)), []);
+  // "Open the clinic", "PO 4521 kholo".
+  const router = useRouter();
+  const onNavigate = useCallback(
+    (to: { business?: BusinessId; role?: ContactRole; orderId?: number }) => {
+      if (to.orderId) return router.push(`/orders/${to.orderId}`);
+      if (to.business) switchTo({ business: to.business, role: to.role ?? "supplier" }, to.business === scope?.business);
+    },
+    [router, scope?.business, switchTo],
+  );
 
   // Counts per chip reflect the search, so you can see where matches are.
   const searched = useMemo(() => orders.filter((o) => matchesQuery(o, query)), [orders, query]);
@@ -142,10 +166,17 @@ export default function Home() {
           <nav className="flex items-center gap-2 sm:gap-5">
             <Link href="/vision" className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-white/60 hover:text-white md:block">Vision</Link>
             <Link href="/supplier" className="hidden text-xs font-semibold uppercase tracking-[0.14em] text-white/60 hover:text-white md:block">Live phone</Link>
-            <ProviderChip providers={providers} />
+            <ProviderChip providers={providers} aiOn={aiOn} onToggle={toggleAi} />
           </nav>
         </div>
       </div>
+
+      {!aiOn && (
+        <div className="bg-peach px-4 py-2 text-center text-sm font-medium text-ink">
+          ⚙️ <b>AI off</b>: Gemini and Sarvam are skipped. Rules understand your commands and score the calls, and the browser does the speech.{" "}
+          <button onClick={toggleAi} className="font-bold underline">Turn AI back on</button>
+        </div>
+      )}
 
       <header className="relative bg-night text-white lg:rounded-b-[3rem]">
         <div className="pointer-events-none absolute inset-0 hidden overflow-hidden lg:block lg:rounded-b-[3rem]">
@@ -245,7 +276,7 @@ export default function Home() {
         </div>
 
         <aside className="lg:sticky lg:top-24">
-          <VoiceAssistant sarvam={Boolean(providers?.sarvam)} business={business.id} role={scope?.role ?? "supplier"} onRole={onRole} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
+          <VoiceAssistant sarvam={Boolean(providers?.sarvam) && aiOn} ai={aiOn} business={business.id} role={scope?.role ?? "supplier"} onRole={onRole} onNavigate={onNavigate} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
         </aside>
       </div>
     </main>
@@ -318,17 +349,32 @@ function Stat({ label, longLabel, value, tone, active, onClick }: { label: strin
   );
 }
 
-function ProviderChip({ providers }: { providers: ProviderStatus | null }) {
+function ProviderChip({ providers, aiOn, onToggle }: { providers: ProviderStatus | null; aiOn: boolean; onToggle: () => void }) {
   if (!providers) return null;
-  const live = Boolean(providers.llm) || providers.sarvam || providers.twilioVoice;
+  const hasKeys = Boolean(providers.llm) || providers.sarvam;
   const line = (name: string, on: boolean) => `${name}: ${on ? "connected" : "key not set"}`;
+  const title = [line(`AI (${providers.llm ?? "Gemini/Claude"})`, Boolean(providers.llm)), line("Sarvam", providers.sarvam), line("Twilio", providers.twilioVoice)].join("\n");
+  // No keys at all: the app already runs on rules, nothing to switch.
+  if (!hasKeys) {
+    return (
+      <span title={title} className="rounded-full bg-peach/20 px-2.5 py-1 text-xs font-medium text-peach">
+        <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-peach align-middle" />
+        Demo mode · no keys
+      </span>
+    );
+  }
   return (
-    <span
-      title={[line(`AI (${providers.llm ?? "Gemini/Claude"})`, Boolean(providers.llm)), line("Sarvam", providers.sarvam), line("Twilio", providers.twilioVoice)].join("\n")}
-      className={`rounded-full px-2.5 py-1 text-xs font-medium ${live ? "bg-mint/15 text-mint" : "bg-peach/20 text-peach"}`}
+    <button
+      onClick={onToggle}
+      role="switch"
+      aria-checked={aiOn}
+      title={`${title}\n\nClick to switch AI ${aiOn ? "off" : "on"} and see the fallback.`}
+      className={`flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold transition ${aiOn ? "bg-mint/15 text-mint hover:bg-mint/25" : "bg-peach text-ink hover:bg-peach/80"}`}
     >
-      <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${live ? "bg-mint" : "bg-peach"}`} />
-      {live ? "Live mode" : "Demo mode"}
-    </span>
+      <span className={`relative inline-block h-3.5 w-6 rounded-full transition ${aiOn ? "bg-mint" : "bg-ink/30"}`}>
+        <span className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition-all ${aiOn ? "left-3" : "left-0.5"}`} />
+      </span>
+      {aiOn ? "AI on" : "AI off"}
+    </button>
   );
 }
