@@ -82,7 +82,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-The SQLite database is created and seeded automatically in `.data/`. Use `POST /api/demo/reset` to restore the seed data.
+The SQLite database is created and seeded automatically in `.data/`. Use `POST /api/demo/reset` to restore the seed data. If `DEMO_RESET_TOKEN` is set (as on the shared deployment), send it in the `x-reset-token` header. Demo dates move forward each day on their own, so a reset is only needed to undo calls.
 
 ## Tech stack
 

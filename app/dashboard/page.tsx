@@ -9,6 +9,7 @@ import { Sticker } from "@/components/site/Sticker";
 import { OrderList } from "@/components/OrderList";
 import { OrderToolbar, FILTER_CHIPS } from "@/components/OrderToolbar";
 import { VoiceAssistant } from "@/components/VoiceAssistant";
+import { ResetDemo } from "@/components/ResetDemo";
 import { matchesFilter, matchesQuery, type OrderFilter } from "@/lib/order-filters";
 import { formatStake } from "@/lib/impact";
 import { formatDuration, TIME_SAVED_ASSUMPTION } from "@/lib/time-saved";
@@ -40,6 +41,7 @@ export default function Home() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [day, setDay] = useState<DayStats | null>(null);
   const [providers, setProviders] = useState<ProviderStatus | null>(null);
+  const [resetProtected, setResetProtected] = useState(false);
   const [highlight, setHighlight] = useState<Set<number>>(new Set());
   const [batch, setBatch] = useState<{ id: string; language: Language } | null>(null);
   const [announcement, setAnnouncement] = useState<{ id: string; text: string } | null>(null);
@@ -66,7 +68,10 @@ export default function Home() {
     } catch {}
     fetch("/api/health")
       .then((r) => r.json())
-      .then((d) => setProviders(d.providers))
+      .then((d) => {
+        setProviders(d.providers);
+        setResetProtected(Boolean(d.resetProtected));
+      })
       .catch(() => {});
   }, []);
 
@@ -279,6 +284,9 @@ export default function Home() {
           <VoiceAssistant sarvam={Boolean(providers?.sarvam) && aiOn} ai={aiOn} business={business.id} role={scope?.role ?? "supplier"} onRole={onRole} onNavigate={onNavigate} onHighlight={onHighlight} onCallsQueued={onCallsQueued} announcement={announcement} />
         </aside>
       </div>
+
+      {/* After a reset, start the open tab over: fresh orders, no batch on the board. */}
+      <ResetDemo protectedReset={resetProtected} onDone={() => scope && switchTo({ ...scope })} />
     </main>
   );
 }
