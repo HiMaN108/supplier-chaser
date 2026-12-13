@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { CallExtraction, CallTurn, Order } from "../db/schema";
 import { diffDays, resolveRelativeDate, todayISO } from "../dates";
-import { activeProvider, LlmUnavailableError, structured } from "./llm";
+import { activeProvider, LlmUnavailableError, structuredWith } from "./llm";
 
 const ExtractionSchema = z.object({
   status: z.enum(["dispatched", "confirmed", "delayed", "unclear", "no_answer"]),
@@ -33,17 +33,16 @@ export type ExtractContext = {
   contactNoun: string;
 };
 
-export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction, opts: { rulesOnly?: boolean } = {}): Promise<{ result: CallExtraction; source: string }> {
+export async function extractOutcome(ctx: ExtractContext, fallback: () => CallExtraction): Promise<{ result: CallExtraction; source: string }> {
   const supplierSpoke = ctx.transcript.some((t) => t.speaker === "supplier");
   if (!supplierSpoke) {
     return { result: { status: "no_answer", promisedDate: null, quantityReady: null, reason: null, confidence: 1, quote: null, needsHuman: false }, source: "rules" };
   }
 
-  const provider = opts.rulesOnly ? null : activeProvider();
-  if (provider) {
+  if (activeProvider()) {
     try {
       const today = todayISO();
-      const raw = await structured({
+      const { data: raw, provider } = await structuredWith({
         schema: ExtractionSchema,
         system: system(ctx.contactNoun, ctx.guide),
         user: [

@@ -4,8 +4,7 @@ import { z } from "zod";
 import { getDb } from "../db/client";
 import { calls, orders, suppliers, type CallExtraction, type CallTurn, type Language, type Order, type Supplier } from "../db/schema";
 import { formatDate, resolveRelativeDate, todayISO } from "../dates";
-import { activeProvider, structured } from "../ai/llm";
-import { isRulesOnly } from "../ai/mode";
+import { activeProvider, structuredWith } from "../ai/llm";
 import { LANGUAGE_NAMES } from "../voice/languages";
 import { agentLines, callCtx, greetArgs, greetingWithMemory, type CallCtx, type Line } from "./scripts";
 import { lastBrokenPromise, promiseContext } from "../promises";
@@ -95,7 +94,7 @@ export async function supplierSaid(callId: number, text: string): Promise<{ say:
   const heard = text.trim();
   const transcript = appendTurn(callId, "supplier", { text: heard || "…", en: heard ? "" : "(silence)" });
 
-  const { line, end, source } = await nextTurn(live.supplier, live.callOrders, transcript, callId, isRulesOnly(live.call.batchId));
+  const { line, end, source } = await nextTurn(live.supplier, live.callOrders, transcript, callId);
   appendTurn(callId, "agent", line);
   if (end) getDb().update(calls).set({ state: "done", endedAt: now() }).where(eq(calls.id, callId)).run();
   return { say: line.text, end, source };
@@ -132,16 +131,17 @@ Rules:
 - Trust: you may be told the supplier's trust score. With a "risky" supplier, be politely firmer: get an exact day, ask once what could stop it, and ask whether part of the quantity can go first. With a "reliable" one, keep it short.`;
 }
 
-async function nextTurn(contact: Supplier, callOrders: Order[], transcript: CallTurn[], callId: number, rulesOnly = false): Promise<{ line: Line; end: boolean; source: string }> {
+async function nextTurn(contact: Supplier, callOrders: Order[], transcript: CallTurn[], callId: number): Promise<{ line: Line; end: boolean; source: string }> {
   const ctx = callCtx(contact);
   const agentTurns = transcript.filter((t) => t.speaker === "agent").length;
   if (agentTurns >= MAX_AGENT_TURNS) return { line: agentLines(contact.language, ctx).noted, end: true, source: "limit" };
 
-  const provider = rulesOnly ? null : activeProvider();
-  if (provider) {
+  if (activeProvider()) {
     try {
       const today = todayISO();
-      const r = await structured({
+      // A live caller is waiting: Gemini, then Kimi, then the scripted rules.
+      const { data: r, provider } = await structuredWith({
+        timeoutMs: 9_000,
         schema: NextTurnSchema,
         system: systemPrompt(contact),
         user: [

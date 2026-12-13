@@ -12,8 +12,6 @@ const Body = z.object({
   // The business and tab open on the dashboard.
   business: z.enum(BUSINESS_IDS).default("auto"),
   role: z.enum(CONTACT_ROLES).default("supplier"),
-  // "AI off" switch on the dashboard: rules only, to show the fallback live.
-  ai: z.boolean().default(true),
 });
 
 export async function POST(req: Request) {
@@ -28,7 +26,7 @@ export async function POST(req: Request) {
   }
   if (!text.trim()) return Response.json({ error: "Empty command" }, { status: 400 });
 
-  const { intent, source } = await parseIntent(text, { awaitingConfirm, business, rulesOnly: !parsed.data.ai });
+  const { intent, source } = await parseIntent(text, { awaitingConfirm, business });
   const reply = respond(intent, tab);
   // `role` tells the dashboard to switch tabs when the command was about the other side.
   // A navigate reply carries its own business and tab.

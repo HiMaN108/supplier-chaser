@@ -3,7 +3,7 @@ import { z } from "zod";
 import { LANGUAGES, ORDER_STATUSES } from "../db/schema";
 import { BUSINESS_IDS, BUSINESSES, CONTACT_ROLES, rolesOf, type BusinessId } from "../business";
 import { todayISO } from "../dates";
-import { activeProvider, LlmUnavailableError, structured } from "./llm";
+import { activeProvider, LlmUnavailableError, structuredWith, type LlmProvider } from "./llm";
 import { ruleBasedIntent } from "./rule-intent";
 
 export const INTENTS = [
@@ -82,9 +82,9 @@ Rules:
 - audience "customer" only when customers, subscribers, patients, bookings or appointments are said. Meals, patients or rupees *at stake* from late supplies are the supplier side.
 - Lower confidence when the transcript looks garbled.`;
 
-export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId; rulesOnly?: boolean } = {}): Promise<{
+export async function parseIntent(text: string, opts: { awaitingConfirm?: boolean; business?: BusinessId } = {}): Promise<{
   intent: Intent;
-  source: "gemini" | "claude" | "rules";
+  source: LlmProvider | "rules";
 }> {
   // Short yes/no answers to a pending plan don't need a model call.
   const quick = ruleBasedIntent(text);
@@ -92,15 +92,15 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     return { intent: quick, source: "rules" };
   }
 
-  // "AI off" on the dashboard, or no key: the rule parser handles everything.
-  const provider = opts.rulesOnly ? null : activeProvider();
-  if (!provider) return { intent: quick, source: "rules" };
+  // No key at all: the rule parser handles everything.
+  if (!activeProvider()) return { intent: quick, source: "rules" };
 
   try {
-    const intent = await structured({
+    // Gemini, then Kimi if Gemini is busy; rules answer if both are slow or down.
+    const { data: intent, provider } = await structuredWith({
       schema: IntentSchema,
       system: SYSTEM,
-      timeoutMs: 6_000, // someone is waiting on the reply; rules answer if Gemini is slow
+      timeoutMs: 8_000, // someone is waiting on the reply
       user: [
         `Today is ${todayISO()}.${opts.awaitingConfirm ? " The assistant just proposed a plan and asked 'Shall I start?'." : ""}`,
         opts.business ? businessLine(opts.business) : "",
@@ -110,7 +110,7 @@ export async function parseIntent(text: string, opts: { awaitingConfirm?: boolea
     return { intent, source: provider };
   } catch (err) {
     if (err instanceof LlmUnavailableError) console.warn(`[intent] ${err.message}; using rules`);
-    else console.error(`[intent] ${provider} failed, using rules:`, err);
+    else console.error(`[intent] AI failed, using rules:`, err);
     return { intent: quick, source: "rules" };
   }
 }

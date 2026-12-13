@@ -1,5 +1,5 @@
 import "server-only";
-import { activeProvider } from "./ai/llm";
+import { activeProvider, type LlmProvider } from "./ai/llm";
 import { hasSecrets } from "./env";
 
 // Which external providers are configured. Every feature must degrade
@@ -7,9 +7,11 @@ import { hasSecrets } from "./env";
 // "demo mode" with no .env at all (hackathon hard requirement).
 
 export type ProviderStatus = {
-  llm: "gemini" | "claude" | null;
+  llm: LlmProvider | null;
   gemini: boolean;
   claude: boolean;
+  groq: boolean;
+  kimi: boolean;
   sarvam: boolean;
   twilioVoice: boolean;
   twilioWhatsapp: boolean;
@@ -23,6 +25,8 @@ export function getProviderStatus(): ProviderStatus {
     llm: activeProvider(),
     gemini: has("GEMINI_API_KEY"),
     claude: has("ANTHROPIC_API_KEY"),
+    groq: has("GROQ_API_KEY"),
+    kimi: has("KIMI_API_KEY"),
     sarvam: has("SARVAM_API_KEY"),
     twilioVoice: has("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_PHONE_NUMBER"),
     twilioWhatsapp: has("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM"),

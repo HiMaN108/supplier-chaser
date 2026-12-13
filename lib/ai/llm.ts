@@ -2,20 +2,34 @@ import "server-only";
 import type { z } from "zod";
 import { CLAUDE_MODEL, hasClaude, parseStructured as claudeStructured } from "./claude";
 import { GEMINI_MODEL, geminiStructured, hasGemini } from "./gemini";
+import { hasKimi, KIMI_MODEL, kimiStructured } from "./kimi";
+import { GROQ_MODELS, groqStructured, hasGroq } from "./groq";
 
-// Provider-agnostic LLM entry point. Picks a provider from the keys in the
-// environment (LLM_PROVIDER can force one). With no key at all the callers
-// fall back to deterministic rules, so the app still works in demo mode.
+// Provider-agnostic LLM entry point with a fallback chain:
+//
+//   Gemini  →  Groq (free)  →  Kimi  →  Claude  →  (caller's deterministic rules)
+//
+// Every provider with a key is tried in that order (LLM_PROVIDER can put one
+// first). One that fails is skipped for a while (rate limit, overload, no
+// balance), so the next request goes straight to the next one instead of
+// waiting. With no key at all, callers use rules and the app still works.
 
-export type LlmProvider = "gemini" | "claude";
+export type LlmProvider = "gemini" | "groq" | "kimi" | "claude";
 
+const ORDER: LlmProvider[] = ["gemini", "groq", "kimi", "claude"];
+const HAS: Record<LlmProvider, () => boolean> = { gemini: hasGemini, groq: hasGroq, kimi: hasKimi, claude: hasClaude };
+const MODEL: Record<LlmProvider, string> = { gemini: GEMINI_MODEL, groq: GROQ_MODELS[0] ?? "groq", kimi: KIMI_MODEL, claude: CLAUDE_MODEL };
+
+/** Providers with a key, in the order they are tried. */
+export function providerChain(): LlmProvider[] {
+  const forced = process.env.LLM_PROVIDER?.trim().toLowerCase() as LlmProvider | undefined;
+  const order = forced && ORDER.includes(forced) ? [forced, ...ORDER.filter((p) => p !== forced)] : ORDER;
+  return order.filter((p) => HAS[p]());
+}
+
+/** The first provider in the chain (what normally answers). */
 export function activeProvider(): LlmProvider | null {
-  const forced = process.env.LLM_PROVIDER?.trim().toLowerCase();
-  if (forced === "gemini" && hasGemini()) return "gemini";
-  if (forced === "claude" && hasClaude()) return "claude";
-  if (hasGemini()) return "gemini";
-  if (hasClaude()) return "claude";
-  return null;
+  return providerChain()[0] ?? null;
 }
 
 export function hasLlm(): boolean {
@@ -24,50 +38,84 @@ export function hasLlm(): boolean {
 
 export function activeModel(): string | null {
   const p = activeProvider();
-  return p === "gemini" ? GEMINI_MODEL : p === "claude" ? CLAUDE_MODEL : null;
+  return p ? MODEL[p] : null;
 }
 
-// After a rate-limit (429) we skip the provider until its quota window resets,
-// so voice turns fall back to rules instantly instead of waiting on retries.
-let cooldownUntil = 0;
+// After an error we skip that provider until it is likely to work again.
+const cooldownUntil: Partial<Record<LlmProvider, number>> = {};
 
 export class LlmUnavailableError extends Error {}
 
-/** For the health check and the dashboard: is the LLM resting after an error? */
-export function llmCoolingDown(): boolean {
-  return Date.now() < cooldownUntil;
+/** Providers resting after an error, for the health check. */
+export function coolingDown(): LlmProvider[] {
+  const now = Date.now();
+  return ORDER.filter((p) => (cooldownUntil[p] ?? 0) > now);
 }
 
-function retryAfterMs(err: unknown): number | null {
+/** How long to skip a provider after this error, or null to just try the next one. */
+function backoffMs(err: unknown): number | null {
   const msg = err instanceof Error ? err.message : String(err);
   const status = (err as { status?: number })?.status;
+  // No balance / quota used up: won't fix itself soon.
+  if (/insufficient balance|exceeded_current_quota|suspended|billing/i.test(msg)) return 10 * 60_000;
+  if (status === 401 || status === 403 || /invalid_authentication|api key not valid/i.test(msg)) return 10 * 60_000;
   // Overloaded (503): back off briefly so the next voice turns don't wait on it too.
   if (status === 503 || /"code":\s*503|UNAVAILABLE|overloaded/i.test(msg)) return 15_000;
-  if (status !== 429 && !/"code":\s*429|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg)) return null;
-  const secs = msg.match(/retry in ([\d.]+)s/i)?.[1] ?? msg.match(/"retryDelay":\s*"(\d+)s"/)?.[1];
-  return Math.min(Number(secs ?? 30) * 1000, 120_000);
+  if (status === 429 || /"code":\s*429|RESOURCE_EXHAUSTED|rate.?limit/i.test(msg)) {
+    const secs = msg.match(/retry in ([\d.]+)s/i)?.[1] ?? msg.match(/"retryDelay":\s*"(\d+)s"/)?.[1];
+    return Math.min(Number(secs ?? 30) * 1000, 120_000);
+  }
+  // Timed out: skip briefly.
+  if ((err as { name?: string })?.name === "TimeoutError" || /aborted|timed? ?out/i.test(msg)) return 10_000;
+  return null;
 }
 
-export async function structured<S extends z.ZodType>(opts: {
+type StructuredOpts<S extends z.ZodType> = {
   schema: S;
   system: string;
   user: string;
   effort?: "low" | "medium" | "high";
   maxTokens?: number;
-  /** Give up after this long and let the rules answer (Gemini only). */
+  /** Total time for the whole chain; the caller's rules answer after that. */
   timeoutMs?: number;
-}): Promise<z.infer<S>> {
-  const provider = activeProvider();
-  if (!provider) throw new LlmUnavailableError("No LLM key set");
-  if (Date.now() < cooldownUntil) throw new LlmUnavailableError(`${provider} rate-limited, cooling down`);
-  try {
-    return provider === "gemini" ? await geminiStructured(opts) : await claudeStructured(opts);
-  } catch (err) {
-    const wait = retryAfterMs(err);
-    if (wait !== null) {
-      cooldownUntil = Date.now() + wait;
-      throw new LlmUnavailableError(`${provider} unavailable, rules answer for the next ${Math.round(wait / 1000)}s`);
+};
+
+function call<S extends z.ZodType>(p: LlmProvider, opts: StructuredOpts<S>, timeoutMs: number): Promise<z.infer<S>> {
+  if (p === "gemini") return geminiStructured({ ...opts, timeoutMs });
+  if (p === "groq") return groqStructured({ ...opts, timeoutMs });
+  if (p === "kimi") return kimiStructured({ ...opts, timeoutMs });
+  return claudeStructured(opts);
+}
+
+/** Runs the chain; returns the answer and which provider gave it. */
+export async function structuredWith<S extends z.ZodType>(opts: StructuredOpts<S>): Promise<{ data: z.infer<S>; provider: LlmProvider }> {
+  const chain = providerChain();
+  if (!chain.length) throw new LlmUnavailableError("No LLM key set");
+  const now = Date.now();
+  const ready = chain.filter((p) => (cooldownUntil[p] ?? 0) <= now);
+  if (!ready.length) throw new LlmUnavailableError(`${chain.join(", ")} resting after errors`);
+
+  const deadline = now + (opts.timeoutMs ?? 20_000);
+  let last: unknown = null;
+  for (let i = 0; i < ready.length; i++) {
+    const p = ready[i];
+    const left = deadline - Date.now();
+    if (left < 800) break;
+    // Leave the next provider some time: the first gets 60% when others are waiting.
+    const budget = i < ready.length - 1 ? Math.max(1500, Math.round(left * 0.6)) : left;
+    try {
+      return { data: await call(p, opts, budget), provider: p };
+    } catch (err) {
+      last = err;
+      const wait = backoffMs(err);
+      if (wait !== null) cooldownUntil[p] = Date.now() + wait;
+      const next = ready[i + 1];
+      console.warn(`[llm] ${p} failed (${err instanceof Error ? err.message.slice(0, 120) : err})${next ? `; trying ${next}` : ""}${wait ? `; resting ${Math.round(wait / 1000)}s` : ""}`);
     }
-    throw err;
   }
+  throw new LlmUnavailableError(`All AI providers failed: ${last instanceof Error ? last.message.slice(0, 160) : "out of time"}`);
+}
+
+export async function structured<S extends z.ZodType>(opts: StructuredOpts<S>): Promise<z.infer<S>> {
+  return (await structuredWith(opts)).data;
 }
