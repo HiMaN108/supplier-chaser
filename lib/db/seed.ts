@@ -3,6 +3,7 @@ import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import { SEED } from "./seed-data";
 import { addDays, formatDate, todayISO } from "../dates";
+import { setAnchor } from "./roll";
 
 type DB = BetterSQLite3Database<typeof schema>;
 
@@ -32,6 +33,8 @@ export function resetAndSeed(db: DB) {
     tx.delete(schema.suppliers).run();
     // Restart ids at 1 so demo links (/orders/1) stay stable across resets.
     tx.run(sql`DELETE FROM sqlite_sequence`);
+    // The dates below are written for today; rollForward() keeps them current after that.
+    setAnchor(tx, today);
 
     SEED.forEach(({ orders, ...contact }, i) => {
       const phone = i === 0 && demoPhone ? demoPhone : contact.phone;
